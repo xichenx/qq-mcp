@@ -1,3 +1,5 @@
+import type { BrowserContext, Page } from 'playwright-core'
+import type { Options, Prepare, SessionHandler } from './contracts.js'
 import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -6,7 +8,7 @@ import { join } from 'node:path'
 export const home = join(homedir(), '.qq-mcp')
 export const landing = 'https://qzone.qq.com/'
 
-export async function openBrowser(headless) {
+export async function openBrowser(headless: boolean) {
   await mkdir(home, { recursive: true, mode: 0o700 })
   return chromium.launchPersistentContext(join(home, 'chrome'), {
     channel: process.env.QZONE_BROWSER || 'chrome', headless, timeout: 15000,
@@ -14,14 +16,14 @@ export async function openBrowser(headless) {
   })
 }
 
-export async function freshPage(browser) {
+export async function freshPage(browser: BrowserContext) {
   const tabs = browser.pages()
   const page = await browser.newPage()
   await Promise.all(tabs.map(tab => tab.close().catch(() => {})))
   return page
 }
 
-export function account(page) {
+export function account(page: Page) {
   return /^https:\/\/user\.qzone\.qq\.com\/(\d+)(?:[/?#]|$)/.exec(page.url())?.[1]
 }
 
@@ -29,12 +31,12 @@ export const composer = '#QM_Mood_Poster_Inner, #QM_Mood_Poster'
 
 const ranges = { private: '仅自己可见', friends: 'QQ好友可见', public: '所有人可见' }
 
-export async function prepare(page, text, { visibility = 'public', files = [], video, stillAuthorized } = {}) {
+export async function prepare(page: Page, text: string, { visibility = 'public', files = [], video, stillAuthorized }: Options = {}) {
   page.setDefaultTimeout(10000)
   const box = page.locator(composer).last()
   const editor = box.locator('[contenteditable="true"]:visible, textarea:visible')
   const audience = box.locator('a.audience')
-  const read = () => editor.evaluate(el => (el.value ?? el.innerText).replaceAll('\r\n', '\n'))
+  const read = () => editor.evaluate(el => (el instanceof HTMLTextAreaElement ? el.value : el instanceof HTMLElement ? el.innerText : '').replaceAll('\r\n', '\n'))
   const media = box.locator('.thumbnail:visible, .video-cube:visible')
   const label = ranges[visibility]
   if (!label) throw Error('invalid visibility')
@@ -53,7 +55,7 @@ export async function prepare(page, text, { visibility = 'public', files = [], v
     if ((await audience.innerText()).trim() !== label) throw Error('visibility mismatch')
     const sync = box.locator('a.sync-qq')
     if (!await sync.evaluate(e => e.className.trim() === 'sync-qq evt_click' &&
-      e.firstElementChild?.className === 'icon icon-qq' && e.parentElement.className === 'sync-nuts')) {
+      e.firstElementChild?.className === 'icon icon-qq' && e.parentElement?.className === 'sync-nuts')) {
       throw Error('unexpected signature sync')
     }
   }
@@ -61,8 +63,8 @@ export async function prepare(page, text, { visibility = 'public', files = [], v
   if ((await read()).trim()) throw Error('existing draft')
   await editor.fill(text)
   const button = box.locator('a.btn-post').filter({ hasText: /^发\s*表$/ })
-  const matching = (nodes, value) => nodes.filter(node =>
-    node.innerText.trim() === value && node.getClientRects().length).length
+  const matching = (nodes: Element[], value: string) => nodes.filter(node =>
+    node instanceof HTMLElement && node.innerText.trim() === value && node.getClientRects().length).length
   const before = await page.locator('.f-single .f-info').evaluateAll(matching, text)
   const photos = box.locator('.thumbnail:visible img')
   const clip = box.locator('.video-cube:visible .video-title')
@@ -73,7 +75,7 @@ export async function prepare(page, text, { visibility = 'public', files = [], v
     if (video) {
       if (!(await clip.innerText()).trim()) throw Error('missing video')
     } else if (files.length && !await photos.evaluateAll((es, n) =>
-      es.length === n && es.every(e => e.complete && e.naturalWidth > 0), files.length)) {
+      es.length === n && es.every(e => e instanceof HTMLImageElement && e.complete && e.naturalWidth > 0), files.length)) {
       throw Error('missing images')
     }
     if (await box.getByText(/上传失败|正在上传|上传中|上传错误/).filter({ visible: true }).count()) {
@@ -99,10 +101,11 @@ export async function prepare(page, text, { visibility = 'public', files = [], v
     // Leave the composer open while QQ finishes sending media.
     const handle = await page.waitForFunction(({ text, before }) => {
       const entries = [...document.querySelectorAll('.f-single .f-info')].filter(node =>
-        node.innerText.trim() === text && node.getClientRects().length)
+        node instanceof HTMLElement && node.innerText.trim() === text && node.getClientRects().length)
       return entries.length > before && entries[0].closest('.f-single')
     }, { text, before }, { timeout: 35000 })
     const latest = handle.asElement()
+    if (!latest) throw Error('posted entry missing')
     if (visibility === 'private') await latest.waitForSelector('[title="仅自己可见"]', { state: 'attached' })
     if (video) {
       await latest.waitForSelector('.f-single-content :is(video,[class*=video],[class*=play])')
@@ -112,7 +115,7 @@ export async function prepare(page, text, { visibility = 'public', files = [], v
   }
 }
 
-export async function withSession(run, prepareEntry = prepare) {
+export async function withSession(run: SessionHandler, prepareEntry: Prepare = prepare) {
   const browser = await openBrowser(process.env.QZONE_HEADLESS !== '0')
   try {
     const page = await freshPage(browser)
@@ -120,7 +123,7 @@ export async function withSession(run, prepareEntry = prepare) {
     try {
       await page.locator(composer).last().waitFor({ state: 'visible', timeout: 12000 })
     } catch (error) {
-      if (error.name !== 'TimeoutError') throw error
+      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
       const login = await page.locator('#login_frame:visible, #login_div:visible').count()
       return { status: login ? 'login_required' : 'composer_missing', personalSpace: !!account(page) }
     }

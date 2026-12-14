@@ -1,3 +1,5 @@
+import { readResult, type Task } from './contracts.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -12,8 +14,8 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
   const home = await mkdtemp(join(tmpdir(), 'qq-schedules-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   let prompts = 0
-  let answer = '仅自己可见'
-  async function connect(mode, account = '1234') {
+  let answer: string | null = '仅自己可见'
+  async function connect(mode: string, account = '1234') {
     const client = new Client({ name: 'test', version: '1' }, { capabilities: { elicitation: { form: {} } } })
     client.setRequestHandler(ElicitRequestSchema, req => {
       prompts++
@@ -26,9 +28,9 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
     }))
     t.after(() => client.close())
     if (mode === 'scheduled') assert.equal((await client.listTools()).tools.length, 5)
-    return async (name, args) => {
+    return async (name: string, args: Record<string, unknown>) => {
       const result = await client.callTool({ name, arguments: args })
-      return JSON.parse(result.content[0].text)
+      return readResult(result)
     }
   }
   const reg = await connect('stdio')
@@ -42,6 +44,7 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
   assert.equal(created.status, 'authorized')
   assert.equal(created.visibility, 'private')
   const { scheduleId } = created
+  assert(typeof scheduleId === 'string')
   const task = { ...call, scheduleId }
   assert.equal((await execute(post, task)).visibility, 'private')
   assert.equal((await execute(post, { ...task, publish: true })).status, 'disabled')
@@ -69,10 +72,11 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
 
 test('scheduled write checks grant again without prompting', async () => {
   let writes = 0
-  const action = async args => { writes++; return args.visibility }
-  const args = { visibility: 'private', stillAuthorized: async () => true }
-  assert.equal(await authorize(null, 'qzone_post', args, true, action), 'private')
+  const server = new McpServer({ name: 'test', version: '1' })
+  const action = async (args: Task) => { writes++; return { status: args.visibility ?? 'missing' } }
+  const args: Task = { taskId: 'daily', visibility: 'private', stillAuthorized: async () => true }
+  assert.deepEqual(await authorize(server, 'qzone_post', args, true, action), { status: 'private' })
   args.stillAuthorized = async () => false
-  assert.equal((await authorize(null, 'qzone_post', args, true, action)).status, 'schedule_unauthorized')
+  assert.equal((await authorize(server, 'qzone_post', args, true, action)).status, 'schedule_unauthorized')
   assert.equal(writes, 1)
 })

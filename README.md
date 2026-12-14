@@ -12,6 +12,14 @@
 | qzone_template_blog | 网页新年模板的标题和三节图文，保留自带配图 | 真实空白编辑器准备和离线模拟发表 |
 | qzone_journal | 手机 QQ 原生手帐，空白模板加一个文字块 | Android 真机分步验证到私密确认页，工具不点击发表 |
 
+## 构建与开发
+
+Node.js 服务和测试使用 TypeScript 严格模式，源码位于 `src/`。根目录的 `server.js` 保留原有 MCP 客户端启动路径。Android 端继续使用 `android/` 下的 Python 与 Java 文件。
+
+- 首次运行 `npm ci` 时会通过 prepare 脚本编译到 `dist/`，构建需安装开发依赖。若禁用了 npm 脚本，请另行执行 `npm run build`。
+- 修改源码后运行 `npm run typecheck` 检查类型，用 `npm run build` 生成 JavaScript 并重启服务。`npm test` 会先构建再运行 Node.js 测试，另用 `python3 -B android/test_journal.py` 运行 Android 模拟测试。
+- 生产环境可在构建后运行 `npm prune --omit=dev --ignore-scripts`，保留 `package.json`、`server.js`、`dist/`、`node_modules/` 和 `android/` 的相对位置。运行时无需 TypeScript 编译器。
+
 ## 快速接入
 
 在运行服务的机器上安装 Node.js 20+ 和 Google Chrome，在项目根目录执行以下命令。仅预览无需登录。网页版首次扫码需要图形界面，后续可以无头执行。可用 `QZONE_BROWSER=chromium` 选择已安装的 Playwright Chromium，当前实测使用 Chrome。

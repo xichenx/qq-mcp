@@ -1,23 +1,3 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { createServer } from './tools.js'
-
-switch (process.argv[2] ?? 'stdio') {
-  case 'scheduled':
-    await createServer({ scheduled: true }).connect(new StdioServerTransport())
-    break
-  case 'stdio': await createServer().connect(new StdioServerTransport()); break
-  case 'login': await import('./login.js'); break
-  case 'check': await import('./check.js'); break
-  case 'scheduled-http':
-  case 'http': {
-    const { listen } = await import('./http.js')
-    const scheduled = process.argv[2] === 'scheduled-http'
-    const token = scheduled ? process.env.QZONE_SCHEDULE_TOKEN : process.env.QZONE_MCP_TOKEN
-    if (scheduled && (!token || token === process.env.QZONE_MCP_TOKEN)) throw Error('Set a separate QZONE_SCHEDULE_TOKEN')
-    const listener = listen(token, Number(process.env.PORT || (scheduled ? 8788 : 8787)), { scheduled })
-    listener.on('listening', () => console.error('QQ MCP http://127.0.0.1:' + listener.address().port + '/mcp'))
-    break
-  }
-  default: throw Error('Usage: qq-mcp [stdio|scheduled|http|scheduled-http|login|check]')
-}
+// Stable entry point for existing MCP client configurations.
+import './dist/server.js'

@@ -1,11 +1,12 @@
+import type { Task, Result, SessionHandler } from './contracts.js'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { home, withSession } from './qzone.js'
 
-export async function publish({ text, taskId, ...settings }, {
+export async function publish({ text, taskId, ...settings }: Task, {
   root = home, session = withSession, expected = process.env.QZONE_ACCOUNT
-} = {}) {
+}: { root?: string; session?: (run: SessionHandler) => Promise<Result>; expected?: string } = {}) {
   if (!expected || !/^\d+$/.test(expected)) return { status: 'account_required' }
   const dir = join(root, 'receipts')
   await mkdir(dir, { recursive: true, mode: 0o700 })
@@ -16,19 +17,19 @@ export async function publish({ text, taskId, ...settings }, {
       const result = await readFile(file, 'utf8')
       return { status: result === 'published' ? 'already_published' : 'unknown' }
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error
     }
   }
   const found = await previous()
   if (found) return found
   return session(async ({ id, prepare }) => {
     if (id !== expected) return { status: 'account_mismatch' }
-    const send = await prepare(text, settings)
+    const send = await prepare(text ?? '', settings)
     // Reserve before clicking. A crash from this point must block retries.
     try {
       await writeFile(file, 'pending', { flag: 'wx', mode: 0o600 })
     } catch (error) {
-      if (error.code === 'EEXIST') return await previous() ?? { status: 'unknown' }
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') return await previous() ?? { status: 'unknown' }
       throw error
     }
     try {

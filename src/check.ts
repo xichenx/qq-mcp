@@ -1,3 +1,4 @@
+import { readResult } from './contracts.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { fileURLToPath } from 'node:url'
@@ -16,9 +17,9 @@ try {
   for (const [name, args] of [
     ['qzone_post', { text: 'QQ 空间本地预览测试', taskId: 'check', publish: false }],
     ['qzone_status', {}]
-  ]) {
+  ] as const) {
     const result = await client.callTool({ name, arguments: args })
-    const data = JSON.parse(result.content[0].text)
+    const data = readResult(result)
     console.log(name, data)
     if (data.status === 'account_required') {
       console.log('已识别个人空间，尚未校验账号。设置 QZONE_ACCOUNT 后再次运行可校验。')

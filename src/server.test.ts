@@ -1,3 +1,4 @@
+import { readResult, type SessionHandler } from './contracts.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mediaFiles } from './media.js'
@@ -19,20 +20,20 @@ test('stdio discovery, preview, validation and write gate', async t => {
   }))
   t.after(() => client.close())
   assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['qzone_blog', 'qzone_journal', 'qzone_post', 'qzone_schedule_authorize', 'qzone_schedule_revoke', 'qzone_status', 'qzone_template_blog'])
-  const post = extra => client.callTool({ name: 'qzone_post', arguments: { ...args, ...extra } })
-  assert.deepEqual(JSON.parse((await post({})).content[0].text), { status: 'preview', ...args, visibility: 'public', photos: 0, video: false })
+  const post = (extra: Record<string, unknown>) => client.callTool({ name: 'qzone_post', arguments: { ...args, ...extra } })
+  assert.deepEqual(readResult(await post({})), { status: 'preview', ...args, visibility: 'public', photos: 0, video: false })
   assert.equal((await post({ visibility: 'invalid' })).isError, true)
   assert.equal((await post({ photos: ['x.png'], video: 'y.mp4' })).isError, true)
   assert.equal((await post({ photos: Array(10).fill('x.png') })).isError, true)
   assert.equal((await post({ text: '  ' })).isError, true)
-  assert.equal(JSON.parse((await post({ publish: true })).content[0].text).status, 'disabled')
+  assert.equal(readResult(await post({ publish: true })).status, 'disabled')
 })
 
 test('account guard, concurrent delivery, lost acknowledgment', async t => {
   const root = await mkdtemp(join(tmpdir(), 'qq-test-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   let clicks = 0
-  const options = { root, expected: '123', session: run => run({
+  const options = { root, expected: '123', session: (run: SessionHandler) => run({
     id: '123', prepare: async () => async () => {
       if (++clicks > 1) throw Error('timeout')
     }
@@ -60,7 +61,7 @@ test('offline Chrome composer, multiline and draft protection', async t => {
   </div><div class="f-single" style="display:none"><div class="f-info"></div><i title="仅自己可见"></i></div>`)
   const send = await prepare(page, args.text, { visibility: 'private' })
   assert.equal(await page.locator('a.audience').innerText(), '仅自己可见')
-  await page.locator('a.audience').evaluate(e => e.innerText = '所有人可见')
+  await page.locator('a.audience').evaluate(e => e.textContent = '所有人可见')
   await assert.rejects(send(), /visibility mismatch/)
   await page.locator('.icon-txt').click()
   await send()

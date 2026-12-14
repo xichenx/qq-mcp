@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "login": "node login.js",
-    "test": "node --test",
-    "check": "node check.js",
-    "http": "node server.js http"
+    "login": "node server.js login",
+    "test": "npm run build && node --test dist/*.test.js",
+    "check": "node server.js check",
+    "http": "node server.js http",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepare": "npm run build"
   },
   "engines": {
     "node": ">=20"
@@ -20,5 +23,10 @@
   },
   "bin": {
     "qq-mcp": "server.js"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
   }
 }

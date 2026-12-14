@@ -1,3 +1,4 @@
+import type { Page } from 'playwright-core'
 import { openBrowser, freshPage, landing, composer, account } from './qzone.js'
 
 const browser = await openBrowser(false)
@@ -6,13 +7,13 @@ try {
   const page = await freshPage(browser)
   console.log('请扫码登录，若有自动登录选项可按需勾选。检测到个人空间发表框后会自动关闭并复查，请保持窗口打开。')
   // Chrome on macOS may remain running after the last window closes.
-  const closed = new Promise(resolve => {
-    const watch = tab => tab.once('close', () => {
+  const closed = new Promise<void>(resolve => {
+    const watch = (tab: Page) => tab.once('close', () => {
       if (!browser.pages().length) resolve()
     })
     browser.pages().forEach(watch)
     browser.on('page', watch)
-    browser.once('close', resolve)
+    browser.once('close', () => resolve())
   })
   await page.goto(landing, { waitUntil: 'domcontentloaded' })
   let inSpace = false

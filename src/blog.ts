@@ -1,8 +1,10 @@
+import type { FrameLocator, Locator, Page } from 'playwright-core'
+import type { Options } from './contracts.js'
 import { account } from './qzone.js'
 
 const rights = { private: '仅自己可见', friends: 'QQ好友可见', public: '公开' }
 
-export async function openEditor(page, template) {
+export async function openEditor(page: Page, template: boolean) {
   page.setDefaultTimeout(12000)
   await page.getByText('日志', { exact: true }).filter({ visible: true }).first().click()
   const frame = page.frameLocator('iframe#tblog,iframe[name="tblog"]')
@@ -12,17 +14,17 @@ export async function openEditor(page, template) {
   return frame
 }
 
-function check(condition, reason) {
+function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw Error(reason)
 }
 
-async function plainFields(frame, title, text) {
+async function plainFields(frame: FrameLocator, title: string, text: string) {
   const heading = frame.locator('input#blog-title-input')
   const body = frame.frameLocator('#blogContent_Iframe').locator('body[contenteditable=true]')
   await body.waitFor()
   const empty = async () => {
-    const blankTitle = await heading.evaluate(el => !el.value || (el.classList.contains('light_txt') && el.value === el.placeholder))
-    const blankBody = await body.evaluate(el => !el.innerText.trim() && !el.querySelector('img,video,audio,object,embed,iframe,table'))
+    const blankTitle = await heading.evaluate(el => el instanceof HTMLInputElement && (!el.value || (el.classList.contains('light_txt') && el.value === el.placeholder)))
+    const blankBody = await body.evaluate(el => el instanceof HTMLElement && !el.innerText.trim() && !el.querySelector('img,video,audio,object,embed,iframe,table'))
     check(blankTitle && blankBody, 'existing draft')
   }
   const fill = async () => {
@@ -41,9 +43,9 @@ async function plainFields(frame, title, text) {
 // instead of overwriting an existing journal or a partially restored draft.
 const defaults = ['“新年快乐”', '属于我们的新年', '大家齐齐开心过新年', '新的一年新的愿望']
 
-function templateFields(frame, title, sections) {
+function templateFields(frame: FrameLocator, title: string, sections: NonNullable<Options['sections']>) {
 
-  const entries = [[frame.locator('textarea#blog-title-input'), title, defaults[0]]]
+  const entries: [Locator, string, string][] = [[frame.locator('textarea#blog-title-input'), title, defaults[0]]]
   for (const [i, section] of sections.entries()) {
     entries.push([frame.locator('#TemplateBlog_Title' + (2 + 3 * i)), section.heading, defaults[i + 1]])
     entries.push([frame.locator('#TemplateBlog_Text' + (3 + 3 * i) + '_textarea'), section.text, ''])
@@ -68,7 +70,8 @@ function templateFields(frame, title, sections) {
   return { empty, fill, verify }
 }
 
-export async function prepareBlog(page, text, { title, visibility, sections, stillAuthorized, allowRepost = false }) {
+export async function prepareBlog(page: Page, text: string, { title, visibility, sections, stillAuthorized, allowRepost = false }: Options) {
+  check(title && visibility, 'missing blog title or visibility')
   const owner = account(page)
   const frame = await openEditor(page, !!sections)
   const fields = sections ? templateFields(frame, title, sections) : await plainFields(frame, title, text)

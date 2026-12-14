@@ -1,3 +1,6 @@
+import { range, type Task, type Result } from './contracts.js'
+import type { Tool } from './approval.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { registerSchedules, scheduledInput } from './schedules.js'
 import { authorize } from './approval.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -9,8 +12,8 @@ import { prepareBlog } from './blog.js'
 import { publish } from './publish.js'
 
 const enabled = process.env.QZONE_ALLOW_PUBLISH === '1'
-function wrap(fn) {
-  return async args => {
+export function wrap<T>(fn: (args: T) => Promise<Result>) {
+  return async (args: T): Promise<CallToolResult> => {
     let data
     try {
       data = await fn(args)
@@ -28,15 +31,14 @@ export function createServer({ scheduled = false } = {}) {
   const server = new McpServer({ name: 'qq-mcp', version: '0.1.0' })
   if (!scheduled) registerSchedules(server, wrap)
   const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
-  const range = z.enum(['public', 'friends', 'private'])
-  const access = scheduled
+  const access: z.ZodRawShape = scheduled
     ? { scheduleId: z.string().uuid().optional(), visibility: range.optional() }
     : { visibility: range.default('public') }
-  function contentTool(name, handler) {
-    return wrap(async args => {
+  function contentTool<T extends Task>(name: Tool, handler: (args: T) => Promise<Result>) {
+    return wrap<T>(async args => {
       if (!scheduled) return handler(args)
       const input = await scheduledInput(name, args)
-      if (input.status) return input
+      if ('status' in input) return input
       const result = await handler(input)
       if (result.status === 'preview') result.taskId = args.taskId
       return result
@@ -62,7 +64,7 @@ export function createServer({ scheduled = false } = {}) {
       publish: z.boolean().default(false)
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
-  }, contentTool('qzone_post', async args => {
+  }, contentTool<Task & { text: string; publish: boolean }>('qzone_post', async args => {
     if (args.publish && !enabled) return { status: 'disabled' }
     let files
     try {
@@ -89,7 +91,7 @@ export function createServer({ scheduled = false } = {}) {
 
   for (const template of [false, true]) {
     const name = template ? 'qzone_template_blog' : 'qzone_blog'
-    const content = template
+    const content: z.ZodRawShape = template
       ? { sections: z.array(z.object({ heading: line, text: body })).length(3) }
       : { text: body }
     server.registerTool(name, {
@@ -97,7 +99,7 @@ export function createServer({ scheduled = false } = {}) {
         '默认本地预览、禁止转载。获授权才传 publish=true，编辑器可能自动保存草稿。unknown 时人工核对，沿用原任务 ID。',
       inputSchema: { ...blogFields, ...content },
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
-    }, contentTool(name, async args => {
+    }, contentTool<Task & { title: string; publish: boolean }>(name, async args => {
       if (!args.publish) return { status: 'preview', tool: name, ...args }
       if (!enabled) return { status: 'disabled' }
       return authorize(server, name, args, scheduled, input => publish({ ...input, taskId: name + '/' + args.taskId }, {
@@ -116,7 +118,7 @@ export function createServer({ scheduled = false } = {}) {
       publish: z.literal(false).default(false)
     },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
-  }, contentTool('qzone_journal', args => {
+  }, contentTool<Task & { text: string; prepare: boolean }>('qzone_journal', async args => {
     if (!args.prepare) return journal(args)
     if (process.env.QZONE_ALLOW_ANDROID !== '1') return { status: 'disabled' }
     return authorize(server, 'qzone_journal', args, scheduled, journal)

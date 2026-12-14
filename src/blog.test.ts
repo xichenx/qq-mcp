@@ -17,6 +17,7 @@ test('offline blog editors preserve drafts, check privacy and submit once', asyn
   }))
   await page.goto('https://user.qzone.qq.com/123')
   const frame = page.frame({ name: 'tblog' })
+  assert(frame)
   for (const template of [false, true]) {
     await frame.setContent(`<button>写日志</button><button>模板日志</button>
       ${template ? '<textarea id="blog-title-input">“新年快乐”</textarea>' + fields :
@@ -25,7 +26,7 @@ test('offline blog editors preserve drafts, check privacy and submit once', asyn
       <input type=checkbox id="signatureCheck" checked><input type=checkbox id="quoteCheck">
       <input type=checkbox id="noticeInfoCheckInput" checked>
       <button id="saveBlogButton" onclick="this.textContent='发表成功'">发表</button>`)
-    const options = { title: '今天', visibility: 'private', sections: template ? sections : undefined }
+    const options = { title: '今天', visibility: 'private' as const, sections: template ? sections : undefined }
     const send = await prepareBlog(page, '第一行\n第二行', options)
     const rights = frame.locator('#rightTypeSelect')
     assert.equal(await rights.inputValue(), '仅自己可见')
