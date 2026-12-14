@@ -1,0 +1,133 @@
+# QQ MCP
+
+面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
+
+| 工具 | 用途 | 实测范围 |
+| --- | --- | --- |
+| qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
+| qzone_schedule_revoke | 普通入口撤销授权 | 下次执行拒绝 |
+| qzone_status | 检查网页登录状态、账号尾号和发布开关 | 已用真实账号检查 |
+| qzone_post | 文字、1–9 张照片或单个视频 | 网页实测私密文字和双图发表，视频点击后结果未知 |
+| qzone_blog | 标题、纯文本正文、可见范围、允许转载 | 真实空白编辑器准备和离线模拟发表 |
+| qzone_template_blog | 网页新年模板的标题和三节图文，保留自带配图 | 真实空白编辑器准备和离线模拟发表 |
+| qzone_journal | 手机 QQ 原生手帐，空白模板加一个文字块 | Android 真机分步验证到私密确认页，工具不点击发表 |
+
+## 快速接入
+
+在运行服务的机器上安装 Node.js 20+ 和 Google Chrome，在项目根目录执行以下命令。仅预览无需登录。网页版首次扫码需要图形界面，后续可以无头执行。可用 `QZONE_BROWSER=chromium` 选择已安装的 Playwright Chromium，当前实测使用 Chrome。
+
+```sh
+npm ci
+npm run login
+npm run check
+npm test
+```
+
+登录窗口发现个人空间发表框后会自动关闭并重启验证。登录和执行任务不能同时使用一个浏览器配置。登录失效需在同一服务账户下重新扫码。专用资料和任务记录在 `~/.qq-mcp`，不要提交或分享。每个系统用户只运行一个 QQ 账号。
+
+### 普通 Agent
+
+使用支持 stdio 的 MCP 客户端。以下为通用 JSON 配置示例，替换绝对路径和 QQ 号。可执行文件不在 PATH 时使用 node 的完整路径。
+
+```json
+{
+  "mcpServers": {
+    "qq": {
+      "command": "node",
+      "args": ["/absolute/path/qq-mcp/server.js"],
+      "env": {
+        "QZONE_ACCOUNT": "替换为自己的QQ号",
+        "QZONE_ALLOW_PUBLISH": "0",
+        "QZONE_HEADLESS": "1"
+      }
+    }
+  }
+}
+```
+
+Codex 的 config.toml 可使用以下配置。
+
+```toml
+[mcp_servers.qq]
+command = "node"
+args = ["/absolute/path/qq-mcp/server.js"]
+tool_timeout_sec = 300
+
+[mcp_servers.qq.env]
+QZONE_ACCOUNT = "替换为自己的QQ号"
+QZONE_ALLOW_PUBLISH = "0"
+QZONE_HEADLESS = "1"
+```
+
+默认只预览。网页版真实写入需要把服务环境变量 `QZONE_ALLOW_PUBLISH` 设为 `1` 并由调用方传 `publish: true`。手机手帐使用单独的开关。建议客户端超时设置为 300 秒。
+
+**权限选择**。所有新内容的建议值为 `public` 公开，另可指定 `friends` QQ 好友或 `private` 仅自己可见。普通模式每次写入前都会通过 MCP elicitation 表单要求用户选择。表单选择覆盖工具建议值，取消、超时、缺少选择或不支持表单时停止。权限确认由客户端展示，请使用可信、会将表单交给用户的客户端。服务无法区分客户端代答和真人选择。预览与查询不会弹窗。
+
+### 远程 Agent
+
+在执行机上通过秘密管理工具设置 `QZONE_MCP_TOKEN`，使用至少 32 字符的随机值，执行 `npm run http`。客户端连接 `http://127.0.0.1:8787/mcp` 并带上 `Authorization: Bearer <令牌>`。服务仅监听回环地址。跨机器可通过 SSH 隧道访问，例如在客户端运行：
+
+```sh
+ssh -N -L 8787:127.0.0.1:8787 user@runner
+```
+
+浏览器来源默认不接受，可用 `QZONE_ALLOWED_ORIGIN` 限定一个可信来源。服务端使用独立会话，空闲 30 分钟后关闭。素材路径和登录状态都位于执行机。
+
+### 创建定时任务与授权
+
+由宿主负责定时触发。创建任务时，先在普通 MCP 入口调用 `qzone_schedule_authorize`，向用户展示计划、账号尾号、操作和权限选项。收到 `authorized` 后再由宿主保存定时任务及返回的 `scheduleId`。取消或未确认时停止创建。示例请求如下。
+
+```json
+{"tool":"qzone_post","description":"每天北京时间 09:00 发表一句早安","visibility":"public"}
+```
+
+公开只是建议值。以用户在 MCP 表单中实际选择的权限为准。每个任务单独申请，不要复用其他任务的 ID。普通聊天仍需逐次确认。定时专用入口不能创建或修改授权。
+
+**执行**。仅给可信调度器配置以下入口，执行进程与授权进程使用同一系统用户、主目录及账号。普通 Agent 不应持有调度凭据。
+
+- stdio 使用 `node server.js scheduled`。
+- HTTP 使用 `node server.js scheduled-http`，默认端口为 8788。单独设置 `QZONE_SCHEDULE_TOKEN`，与交互入口使用不同的令牌。各进程可用 `PORT` 覆盖端口。
+- 调度器每次调用授权的工具时携带固定的 `scheduleId` 和本次执行的 `taskId`。同次重试沿用原 taskId，下次计划生成新值。建议省略 visibility，服务自动读取已授权范围。显式传入不同权限会被拒绝。以下示例为预览，实际发表需开启发布开关并传 publish=true。
+
+```json
+{"scheduleId":"替换为授权返回的UUID","taskId":"20261215-0900","text":"早安","publish":false}
+```
+
+**修改与撤销**。修改范围时在普通入口再次调用 `qzone_schedule_authorize`，传入原 scheduleId、tool、description 和期望的 visibility。用户再次确认后覆盖原授权，取消则原授权不变。停止任务时调用 `qzone_schedule_revoke`，仅传 scheduleId。更换工具、账号或计划描述需重新创建授权。授权只管理权限，不创建、修改或删除宿主的计时器。
+
+授权记录保存在 `~/.qq-mcp/schedules`，绑定任务 ID、工具和网页 QQ 号，手机手帐绑定设备序列号。手帐仍需手机点击发表。请保护调度凭据和授权目录，服务不核验宿主触发时间或动态文案。未授权、记录损坏、账号或工具不符返回 `schedule_unauthorized`，改权未确认返回 `schedule_visibility_mismatch`，并发修改冲突返回 `schedule_conflict`。旧版 `QZONE_SCHEDULE_VISIBILITY` 不再授予权限，已有计划需先完成一次授权。
+
+## 输入示例
+
+以下调用都只预览。照片与视频互斥。媒体文件须位于服务端 `QZONE_MEDIA_DIR` 指定的绝对路径内，支持 JPG、PNG、GIF、WebP、BMP 及 MP4、MOV。预览检查路径、扩展名、非空及数量，不检查编码。选入网页后文件可能立即上传。
+
+```json
+{"text":"周末散步","taskId":"post-001","photos":["a.jpg","b.png"],"publish":false}
+```
+
+普通日志默认禁止转载，可用 `allowRepost: true` 修改。网页编辑器可能自动保存草稿。
+
+```json
+{"title":"散步笔记","text":"早晨下了一场小雨。","taskId":"blog-001","publish":false}
+```
+
+模板日志要求三节，检测到不同模板或既有正文会停止。
+
+```json
+{"title":"新年散记","sections":[{"heading":"早晨","text":"看日出"},{"heading":"中午","text":"去赶集"},{"heading":"晚上","text":"吃年夜饭"}],"taskId":"template-001","publish":false}
+```
+
+原生手帐使用 `prepare: true` 才会操作手机。先确认手机 QQ 登录的是预期账号，在本人空间的日志列表停留，保持解锁，操作时不要切换页面。工具按设备序列号选择手机，无法核验手机 QQ 账号。手帐可能由 QQ 自动保存，成功时停在权限确认页。贴纸、图片、自选模板与自动点击发表尚未支持。
+
+```json
+{"text":"今天的手帐","taskId":"journal-001","visibility":"private","prepare":false}
+```
+
+Android 执行机需 Python 3、sh、JDK 17、Android SDK Platform 36 和 Build Tools 36.0.0、ADB，手机需授权 USB 调试并支持旧版 uiautomator runtest。设置 `QZONE_ALLOW_ANDROID=1`、`QZONE_ANDROID_SERIAL`（来自 adb devices）和 `ANDROID_HOME`，可用 `ADB`、`QQ_ANDROID_API`、`QQ_BUILD_TOOLS` 覆盖工具路径或版本。执行时编译并临时推送 UI 测试 JAR，回读输入后清理，不安装输入法。文字通过 ADB 参数传递，不要写入机密。
+
+## 结果处理
+
+- preview 只预览。confirmation_required 需要支持 MCP 表单的客户端。cancelled 表示未批准。
+- disabled 表示服务开关关闭或未配置 Android 序列号。account_required、account_mismatch、login_required 分别表示缺少 QQ 号、账号不符和需要登录。
+- prepared 与 already_prepared 只表示手机手帐准备就绪或已有准备记录。published 与 already_published 表示检测到发表结果或已有成功记录。
+- unknown 表示流程中断、未收到明确成功反馈或同一任务正在执行。请先核查动态、日志或手机草稿，不要自动更换任务 ID 重发。unavailable 时检查页面结构、旧草稿和浏览器配置锁。

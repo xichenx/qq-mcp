@@ -1,0 +1,24 @@
+{
+  "name": "qq-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "login": "node login.js",
+    "test": "node --test",
+    "check": "node check.js",
+    "http": "node server.js http"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright-core": "^1.66.0",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "qq-mcp": "server.js"
+  }
+}

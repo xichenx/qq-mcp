@@ -1,0 +1,142 @@
+import { chromium } from 'playwright-core'
+import { mkdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export const home = join(homedir(), '.qq-mcp')
+export const landing = 'https://qzone.qq.com/'
+
+export async function openBrowser(headless) {
+  await mkdir(home, { recursive: true, mode: 0o700 })
+  return chromium.launchPersistentContext(join(home, 'chrome'), {
+    channel: process.env.QZONE_BROWSER || 'chrome', headless, timeout: 15000,
+    args: ['--restore-last-session']
+  })
+}
+
+export async function freshPage(browser) {
+  const tabs = browser.pages()
+  const page = await browser.newPage()
+  await Promise.all(tabs.map(tab => tab.close().catch(() => {})))
+  return page
+}
+
+export function account(page) {
+  return /^https:\/\/user\.qzone\.qq\.com\/(\d+)(?:[/?#]|$)/.exec(page.url())?.[1]
+}
+
+export const composer = '#QM_Mood_Poster_Inner, #QM_Mood_Poster'
+
+const ranges = { private: '仅自己可见', friends: 'QQ好友可见', public: '所有人可见' }
+
+export async function prepare(page, text, { visibility = 'public', files = [], video, stillAuthorized } = {}) {
+  page.setDefaultTimeout(10000)
+  const box = page.locator(composer).last()
+  const editor = box.locator('[contenteditable="true"]:visible, textarea:visible')
+  const audience = box.locator('a.audience')
+  const read = () => editor.evaluate(el => (el.value ?? el.innerText).replaceAll('\r\n', '\n'))
+  const media = box.locator('.thumbnail:visible, .video-cube:visible')
+  const label = ranges[visibility]
+  if (!label) throw Error('invalid visibility')
+  await editor.click()
+  await audience.waitFor()
+  if ((await read()).trim() || await media.count()) throw Error('existing draft')
+  if ((await audience.innerText()).trim() !== label) {
+    await audience.hover()
+    const choice = page.locator('span.icon-txt:visible').filter({ hasText: new RegExp('^' + label + '$') })
+    if (!await choice.isVisible()) await audience.click()
+    await choice.click()
+    await editor.click()
+  }
+  async function guard() {
+    if (stillAuthorized && !await stillAuthorized()) throw Error('schedule authorization changed')
+    if ((await audience.innerText()).trim() !== label) throw Error('visibility mismatch')
+    const sync = box.locator('a.sync-qq')
+    if (!await sync.evaluate(e => e.className.trim() === 'sync-qq evt_click' &&
+      e.firstElementChild?.className === 'icon icon-qq' && e.parentElement.className === 'sync-nuts')) {
+      throw Error('unexpected signature sync')
+    }
+  }
+  await guard()
+  if ((await read()).trim()) throw Error('existing draft')
+  await editor.fill(text)
+  const button = box.locator('a.btn-post').filter({ hasText: /^发\s*表$/ })
+  const matching = (nodes, value) => nodes.filter(node =>
+    node.innerText.trim() === value && node.getClientRects().length).length
+  const before = await page.locator('.f-single .f-info').evaluateAll(matching, text)
+  const photos = box.locator('.thumbnail:visible img')
+  const clip = box.locator('.video-cube:visible .video-title')
+  async function verify() {
+    await guard()
+    if (await read() !== text) throw Error('content mismatch')
+    if (await media.count() !== files.length) throw Error('attachment count mismatch')
+    if (video) {
+      if (!(await clip.innerText()).trim()) throw Error('missing video')
+    } else if (files.length && !await photos.evaluateAll((es, n) =>
+      es.length === n && es.every(e => e.complete && e.naturalWidth > 0), files.length)) {
+      throw Error('missing images')
+    }
+    if (await box.getByText(/上传失败|正在上传|上传中|上传错误/).filter({ visible: true }).count()) {
+      throw Error('upload incomplete')
+    }
+  }
+  return async () => {
+    // Run uploads after the task receipt has been reserved.
+    if (files.length) {
+      if (video) {
+        await box.locator('a.other').click()
+        await box.getByText('视频', { exact: true }).filter({ visible: true }).click()
+      }
+      const input = box.locator(video ? 'input[accept*="video"]' : 'input[accept*="image"]')
+      await guard()
+      await input.setInputFiles(files)
+      await (video ? clip : photos.nth(files.length - 1)).waitFor({ timeout: 30000 })
+      await box.getByText(/正在上传|上传中/).filter({ visible: true }).first().waitFor({ state: 'hidden', timeout: 30000 })
+    }
+    await button.click({ trial: true })
+    await verify()
+    await button.click()
+    // Leave the composer open while QQ finishes sending media.
+    const handle = await page.waitForFunction(({ text, before }) => {
+      const entries = [...document.querySelectorAll('.f-single .f-info')].filter(node =>
+        node.innerText.trim() === text && node.getClientRects().length)
+      return entries.length > before && entries[0].closest('.f-single')
+    }, { text, before }, { timeout: 35000 })
+    const latest = handle.asElement()
+    if (visibility === 'private') await latest.waitForSelector('[title="仅自己可见"]', { state: 'attached' })
+    if (video) {
+      await latest.waitForSelector('.f-single-content :is(video,[class*=video],[class*=play])')
+    } else if (files.length) {
+      if ((await latest.$$('.f-single-content img')).length < files.length) throw Error('missing posted images')
+    }
+  }
+}
+
+export async function withSession(run, prepareEntry = prepare) {
+  const browser = await openBrowser(process.env.QZONE_HEADLESS !== '0')
+  try {
+    const page = await freshPage(browser)
+    await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 20000 })
+    try {
+      await page.locator(composer).last().waitFor({ state: 'visible', timeout: 12000 })
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error
+      const login = await page.locator('#login_frame:visible, #login_div:visible').count()
+      return { status: login ? 'login_required' : 'composer_missing', personalSpace: !!account(page) }
+    }
+    const id = account(page)
+    if (!id) throw Error('no personal space')
+    return await run({
+      id,
+      prepare: async (text, settings) => {
+        const click = await prepareEntry(page, text, settings)
+        return async () => {
+          if (account(page) !== id) throw Error('account changed')
+          await click()
+        }
+      }
+    })
+  } finally {
+    await browser.close().catch(() => {})
+  }
+}

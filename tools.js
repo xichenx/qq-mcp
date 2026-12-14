@@ -1,0 +1,126 @@
+import { registerSchedules, scheduledInput } from './schedules.js'
+import { authorize } from './approval.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { journal } from './journal.js'
+import { z } from 'zod'
+import { withSession } from './qzone.js'
+import { mediaFiles } from './media.js'
+import { prepareBlog } from './blog.js'
+import { publish } from './publish.js'
+
+const enabled = process.env.QZONE_ALLOW_PUBLISH === '1'
+function wrap(fn) {
+  return async args => {
+    let data
+    try {
+      data = await fn(args)
+    } catch {
+      data = { status: 'unavailable', message: '请检查 Chrome、登录状态、网络、草稿、网页结构和本地目录权限。' }
+    }
+    return {
+      content: [{ type: 'text', text: JSON.stringify(data) }],
+      isError: !['authorized', 'revoked', 'ready', 'preview', 'published', 'already_published', 'prepared', 'already_prepared'].includes(data.status)
+    }
+  }
+}
+
+export function createServer({ scheduled = false } = {}) {
+  const server = new McpServer({ name: 'qq-mcp', version: '0.1.0' })
+  if (!scheduled) registerSchedules(server, wrap)
+  const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
+  const range = z.enum(['public', 'friends', 'private'])
+  const access = scheduled
+    ? { scheduleId: z.string().uuid().optional(), visibility: range.optional() }
+    : { visibility: range.default('public') }
+  function contentTool(name, handler) {
+    return wrap(async args => {
+      if (!scheduled) return handler(args)
+      const input = await scheduledInput(name, args)
+      if (input.status) return input
+      const result = await handler(input)
+      if (result.status === 'preview') result.taskId = args.taskId
+      return result
+    })
+  }
+  server.registerTool('qzone_status', {
+    description: '打开 QQ 空间检查发表框及账号。返回账号尾号和发布开关。',
+    inputSchema: {}, annotations: { readOnlyHint: true }
+  }, wrap(() => withSession(async ({ id }) => ({
+    status: !process.env.QZONE_ACCOUNT ? 'account_required'
+      : id === process.env.QZONE_ACCOUNT ? 'ready' : 'account_mismatch',
+    suffix: id.slice(-4), publishEnabled: enabled
+  }))))
+
+  server.registerTool('qzone_post', {
+    description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。',
+    inputSchema: {
+      text: z.string().trim().min(1).max(2000).transform(s => s.replace(/\r\n?/g, '\n')),
+      taskId: z.string().trim().min(1).max(160).describe('任务名和计划时间，如 daily-20261214-0900'),
+      ...access,
+      photos: z.array(z.string().min(1)).min(1).max(9).optional(),
+      video: z.string().min(1).optional(),
+      publish: z.boolean().default(false)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+  }, contentTool('qzone_post', async args => {
+    if (args.publish && !enabled) return { status: 'disabled' }
+    let files
+    try {
+      files = await mediaFiles(args)
+    } catch {
+      return { status: 'invalid_media', message: '检查 QZONE_MEDIA_DIR、文件格式和数量，照片和视频不能混发。' }
+    }
+    if (!args.publish) return {
+      status: 'preview', text: args.text, taskId: args.taskId,
+      visibility: args.visibility, photos: args.photos?.length ?? 0, video: !!args.video
+    }
+    return authorize(server, 'qzone_post', args, scheduled, input => publish({ ...input, files }))
+  }))
+
+  const line = z.string().trim().min(1).max(128).regex(/^[^\r\n]+$/)
+  const body = z.string().trim().min(1).transform(value => value.replace(/\r\n?/g, '\n'))
+  const blogFields = {
+    taskId: z.string().trim().min(1).max(160),
+    title: line,
+    ...access,
+    allowRepost: z.boolean().default(false),
+    publish: z.boolean().default(false)
+  }
+
+  for (const template of [false, true]) {
+    const name = template ? 'qzone_template_blog' : 'qzone_blog'
+    const content = template
+      ? { sections: z.array(z.object({ heading: line, text: body })).length(3) }
+      : { text: body }
+    server.registerTool(name, {
+      description: mode + (template ? '写网页模板日志，使用新年模板的三个章节，保留模板配图。不是手机原生手帐。' : '写 QQ 空间普通日志，正文为纯文本。') +
+        '默认本地预览、禁止转载。获授权才传 publish=true，编辑器可能自动保存草稿。unknown 时人工核对，沿用原任务 ID。',
+      inputSchema: { ...blogFields, ...content },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+    }, contentTool(name, async args => {
+      if (!args.publish) return { status: 'preview', tool: name, ...args }
+      if (!enabled) return { status: 'disabled' }
+      return authorize(server, name, args, scheduled, input => publish({ ...input, taskId: name + '/' + args.taskId }, {
+        session: run => withSession(run, prepareBlog)
+      }))
+    }))
+  }
+
+  server.registerTool('qzone_journal', {
+    description: mode + '手机 QQ 原生手帐。默认只预览。授权后 prepare=true 从手机日志列表开始，使用空白模板写一个文字块，可能自动保存。预览建议公开，可指定 private 或 friends，停在手机确认页，不自动发表。不要重复执行 unknown 任务。',
+    inputSchema: {
+      taskId: blogFields.taskId,
+      text: z.string().trim().min(1).max(1000),
+      ...access,
+      prepare: z.boolean().default(false),
+      publish: z.literal(false).default(false)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+  }, contentTool('qzone_journal', args => {
+    if (!args.prepare) return journal(args)
+    if (process.env.QZONE_ALLOW_ANDROID !== '1') return { status: 'disabled' }
+    return authorize(server, 'qzone_journal', args, scheduled, journal)
+  }))
+
+  return server
+}
