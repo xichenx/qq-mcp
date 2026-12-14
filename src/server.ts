@@ -3,6 +3,13 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createServer } from './tools.js'
 
 switch (process.argv[2] ?? 'stdio') {
+  case 'approve-post': {
+    const { allowPost } = await import('./consent.js')
+    const { readFileSync } = await import('node:fs')
+    console.log(await allowPost(JSON.parse(readFileSync(0, 'utf8'))))
+    break
+  }
+  case 'private': await import('./private.js'); break
   case 'scheduled':
     await createServer({ scheduled: true }).connect(new StdioServerTransport())
     break
@@ -19,5 +26,5 @@ switch (process.argv[2] ?? 'stdio') {
     listener.on('listening', () => console.error('QQ MCP http://127.0.0.1:' + portOf(listener) + '/mcp'))
     break
   }
-  default: throw Error('Usage: qq-mcp [stdio|scheduled|http|scheduled-http|login|check]')
+  default: throw Error('Usage: qq-mcp [stdio|private|approve-post|scheduled|http|scheduled-http|login|check]')
 }

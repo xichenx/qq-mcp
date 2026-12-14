@@ -2,8 +2,12 @@ import { range, type Task, type Result } from './contracts.js'
 import type { Tool } from './approval.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { registerSchedules, scheduledInput } from './schedules.js'
+import { login } from './scan.js'
+import { takePostConsent } from './consent.js'
 import { authorize } from './approval.js'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { compose } from './modules.js'
+import { postText, previewPost } from './post.js'
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { journal } from './journal.js'
 import { z } from 'zod'
 import { withSession } from './qzone.js'
@@ -28,7 +32,10 @@ export function wrap<T>(fn: (args: T) => Promise<Result>) {
 }
 
 export function createServer({ scheduled = false } = {}) {
-  const server = new McpServer({ name: 'qq-mcp', version: '0.1.0' })
+  return compose([{ name: 'qzone', register: server => registerQzone(server, scheduled) }])
+}
+
+export function registerQzone(server: McpServer, scheduled: boolean, privateHost = false) {
   if (!scheduled) registerSchedules(server, wrap)
   const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
   const access: z.ZodRawShape = scheduled
@@ -36,6 +43,7 @@ export function createServer({ scheduled = false } = {}) {
     : { visibility: range.default('public') }
   function contentTool<T extends Task>(name: Tool, handler: (args: T) => Promise<Result>) {
     return wrap<T>(async args => {
+      if (privateHost && login.pending) return { status: 'waiting_for_scan' }
       if (!scheduled) return handler(args)
       const input = await scheduledInput(name, args)
       if ('status' in input) return input
@@ -47,16 +55,16 @@ export function createServer({ scheduled = false } = {}) {
   server.registerTool('qzone_status', {
     description: '打开 QQ 空间检查发表框及账号。返回账号尾号和发布开关。',
     inputSchema: {}, annotations: { readOnlyHint: true }
-  }, wrap(() => withSession(async ({ id }) => ({
+  }, wrap(async () => privateHost && login.pending ? login.status() : withSession(async ({ id }) => ({
     status: !process.env.QZONE_ACCOUNT ? 'account_required'
       : id === process.env.QZONE_ACCOUNT ? 'ready' : 'account_mismatch',
-    suffix: id.slice(-4), publishEnabled: enabled
+    suffix: id.slice(-4), publishEnabled: enabled, formSupported: !!server.server.getClientCapabilities()?.elicitation?.form
   }))))
 
   server.registerTool('qzone_post', {
     description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。',
     inputSchema: {
-      text: z.string().trim().min(1).max(2000).transform(s => s.replace(/\r\n?/g, '\n')),
+      text: postText,
       taskId: z.string().trim().min(1).max(160).describe('任务名和计划时间，如 daily-20261214-0900'),
       ...access,
       photos: z.array(z.string().min(1)).min(1).max(9).optional(),
@@ -72,9 +80,15 @@ export function createServer({ scheduled = false } = {}) {
     } catch {
       return { status: 'invalid_media', message: '检查 QZONE_MEDIA_DIR、文件格式和数量，照片和视频不能混发。' }
     }
-    if (!args.publish) return {
-      status: 'preview', text: args.text, taskId: args.taskId,
-      visibility: args.visibility, photos: args.photos?.length ?? 0, video: !!args.video
+    if (!args.publish) return previewPost({
+      text: args.text, taskId: args.taskId, visibility: args.visibility ?? 'public'
+    }, args.photos?.length, !!args.video)
+    if (privateHost && !scheduled && !server.server.getClientCapabilities()?.elicitation?.form) {
+      if (!await takePostConsent(args)) return {
+        status: 'confirmation_required',
+        message: '当前客户端不支持权限表单。纯文字说说可由执行端用户确认账号、正文、taskId 和可见范围后运行 approve-post，随后原样重试。'
+      }
+      return { ...await publish({ ...args, files }), visibility: args.visibility }
     }
     return authorize(server, 'qzone_post', args, scheduled, input => publish({ ...input, files }))
   }))
@@ -123,6 +137,4 @@ export function createServer({ scheduled = false } = {}) {
     if (process.env.QZONE_ALLOW_ANDROID !== '1') return { status: 'disabled' }
     return authorize(server, 'qzone_journal', args, scheduled, journal)
   }))
-
-  return server
 }

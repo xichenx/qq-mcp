@@ -1,0 +1,75 @@
+import { join } from 'node:path'
+import { readFile, writeFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import { openBrowser, freshPage, landing, composer, account, withSession, home } from './qzone.js'
+import type { Result } from './contracts.js'
+
+const owner = join(home, 'private-account')
+export async function loadOwner() {
+  if (process.env.QZONE_ACCOUNT) return
+  try {
+    const id = await readFile(owner, 'utf8')
+    if (!/^\d+$/.test(id)) throw Error('Invalid account binding')
+    process.env.QZONE_ACCOUNT = id
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+}
+
+async function scan(): Promise<Result> {
+  const browser = await openBrowser(false)
+  let id: string | undefined
+  try {
+    const page = await freshPage(browser)
+    await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    const deadline = Date.now() + 300000
+    while (!id && Date.now() < deadline) {
+      if (!browser.pages().length) return { status: 'cancelled' }
+      for (const tab of browser.pages()) {
+        if (!account(tab) || !await tab.locator(composer).last().isVisible().catch(() => false)) continue
+        await tab.waitForLoadState('load', { timeout: 8000 }).catch(() => {})
+        await delay(2500)
+        id = account(tab)
+        break
+      }
+      if (!id) await delay(750)
+    }
+  } finally {
+    await browser.close()
+  }
+  if (!id) return { status: 'login_timeout' }
+  return withSession(async session => {
+    if (session.id !== id) return { status: 'account_mismatch' }
+    if (!process.env.QZONE_ACCOUNT) {
+      try {
+        await writeFile(owner, session.id, { flag: 'wx', mode: 0o600 })
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      }
+      await loadOwner()
+    }
+    return { status: process.env.QZONE_ACCOUNT === id ? 'ready' : 'account_mismatch', suffix: session.id.slice(-4) }
+  })
+}
+
+export function loginController(run = scan) {
+  let pending = false
+  let last: Result = { status: 'not_started' }
+  return {
+    get pending() { return pending },
+    status() { return last },
+    start() {
+      if (pending) return last
+      pending = true
+      last = { status: 'waiting_for_scan', message: '请用手机 QQ 扫描执行电脑上 QQ 空间的二维码，保持窗口打开。通过 qzone_login_status 查看结果。' }
+      void run().then(result => { last = result }, () => {
+        last = { status: 'login_failed', message: '请检查执行机桌面、专用浏览器是否被占用和 QQ 网络连接。' }
+      }).finally(() => {
+        pending = false
+        console.error(JSON.stringify({ event: 'qzone_login', status: last.status }))
+      })
+      return last
+    }
+  }
+}
+export const login = loginController()

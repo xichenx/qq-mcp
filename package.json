@@ -1,6 +1,6 @@
 {
   "name": "qq-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,13 +11,16 @@
     "http": "node server.js http",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "preview": "node dist/preview.js",
+    "preview-http": "node dist/preview-http.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "jose": "^6.3.1",
     "playwright-core": "^1.66.0",
     "zod": "^4.6.7"
   },

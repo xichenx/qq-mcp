@@ -2,6 +2,16 @@
 
 面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
 
+### 个人插件快速使用
+
+运行 `node server.js private`（先执行 `npm ci`），或将此命令接入仅本人可访问的私有 MCP 隧道。在 ChatGPT 网页端添加后，同账号手机可从「自定义 → 插件 → 已安装」试用。不同账号及宿主的平台支持可能不同。
+
+1. 调用 `qzone_login`，用手机 QQ 扫电脑上的官方二维码，保持窗口打开。已有登录态时可能直接跳过扫码。
+2. 调用 `qzone_login_status` 检查这次扫码结果，再用 `qzone_status` 核对实际登录、账号尾号和发布开关。
+3. 先调用 `qzone_post_preview` 核对正文和可见范围。真实发送使用 `qzone_post`，需要显式启用发布并确认权限。定时执行使用独立入口。
+
+私有模式包含下面的普通工具和三个附加工具。有关部署、权限和登录失败处理，参阅[跨平台接入指南](docs/agent-integration.md)。
+
 | 工具 | 用途 | 实测范围 |
 | --- | --- | --- |
 | qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
