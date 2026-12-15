@@ -103,7 +103,10 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
   const interact = interactions && env.QZONE_ALLOW_INTERACTION_WRITE === '1'
   const feed = env.QZONE_ALLOW_FRIEND_FEED === '1'
   const likes = feed && env.QZONE_ALLOW_LIKES === '1'
-  function socialReviews(enabled: boolean, kind: 'interaction' | 'like') {
+  const comments = feed && env.QZONE_ALLOW_FEED_COMMENTS === '1'
+  const commentWrite = comments && env.QZONE_ALLOW_FEED_COMMENT_WRITE === '1'
+  const reposts = feed && env.QZONE_ALLOW_REPOSTS === '1'
+  function socialReviews(enabled: boolean, kind: 'interaction' | 'like' | 'feed-comment' | 'repost') {
     const pending = new Map<string, ReturnType<typeof mobileApproval>>()
     if (!enabled) return pending
     if (!digest) throw Error('Interactions require mobile approval')
@@ -114,9 +117,13 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
   }
   const interactionReviews = socialReviews(interact, 'interaction')
   const likeReviews = socialReviews(likes, 'like')
+  const commentReviews = socialReviews(commentWrite, 'feed-comment')
+  const repostReviews = socialReviews(reposts, 'repost')
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
     subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : []),
       ...(feed ? ['qzone.feed'] : []), ...(likes ? ['qzone.feed.like'] : []),
+      ...(comments ? ['qzone.feed.comments'] : []), ...(commentWrite ? ['qzone.feed.comments.write'] : []),
+      ...(reposts ? ['qzone.feed.repost'] : []),
       ...(interactions ? ['qzone.interactions'] : []), ...(interact ? ['qzone.interactions.write'] : []),
       ...(albums ? ['qzone.albums'] : []), ...(createAlbum ? ['qzone.albums.create'] : [])],
     create: scopes => {
@@ -146,7 +153,13 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
           interact && scopes.includes('qzone.interactions.write'), interactionReviews)
       } })
       if (canReadFeed) modules.push({ name: 'qzone.feed', register(server) {
-        registerFeed(server, accounts, exclusive, likes && scopes.includes('qzone.feed.like'), likeReviews)
+        registerFeed(server, accounts, exclusive, {
+          likes: likes && scopes.includes('qzone.feed.like'),
+          comments: comments && scopes.includes('qzone.feed.comments'),
+          commentWrite: commentWrite && scopes.includes('qzone.feed.comments.write'),
+          reposts: reposts && scopes.includes('qzone.feed.repost'),
+          likeReviews, commentReviews, repostReviews
+        })
       } })
       return compose(modules)
     }
@@ -155,6 +168,8 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
   for (const review of albumReviews.values()) review.mount(app)
   for (const review of interactionReviews.values()) review.mount(app)
   for (const review of likeReviews.values()) review.mount(app)
+  for (const review of commentReviews.values()) review.mount(app)
+  for (const review of repostReviews.values()) review.mount(app)
   portal?.mount(app)
   return Object.assign(app, { jobs })
 }

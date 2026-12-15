@@ -94,3 +94,31 @@ test('feed CLI separates reading from likes, requires a profile and keeps previe
     else process.env.QZONE_ALLOW_LIKES = originalLikes
   }
 })
+
+test('friend feed CLI gates comment and repost verbs and cannot promote previews to writes', async () => {
+  const flags = { QZONE_ALLOW_FRIEND_FEED: '1', QZONE_ALLOW_FEED_COMMENTS: '1',
+    QZONE_ALLOW_FEED_COMMENT_WRITE: '0', QZONE_ALLOW_REPOSTS: '0' }
+  const original = Object.keys(flags).map(key => [key, process.env[key]] as const)
+  try {
+    Object.assign(process.env, flags)
+    const info = async (verb: string) => (await invoke(['feed', verb, '--help'])).data
+    assert.equal((await info('comments')).tool, 'qzone_feed_comments')
+    assert.equal((await info('comment')).status, 'disabled')
+    assert.equal((await info('repost')).status, 'disabled')
+    process.env.QZONE_ALLOW_FEED_COMMENT_WRITE = '1'
+    process.env.QZONE_ALLOW_REPOSTS = '1'
+    assert.equal((await info('comment-preview')).tool, 'qzone_feed_comment')
+    assert.equal((await info('repost-preview')).tool, 'qzone_feed_repost')
+    for (const verb of ['comment-preview', 'repost-preview']) {
+      assert.equal((await invoke(['feed', verb, '--publish'])).code, 2)
+    }
+    const args = ['--profile', 'work', '--feed-ref', 'a'.repeat(64), '--task-id', 'one']
+    assert.equal((await invoke(['feed', 'repost', ...args])).code, 2)
+    assert.equal((await invoke(['feed', 'comment', ...args, '--text', 'ok', '--visibility', 'private'])).code, 2)
+  } finally {
+    for (const [key, value] of original) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+})

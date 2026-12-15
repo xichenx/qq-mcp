@@ -16,6 +16,9 @@ const routes = new Map<string, [string, ('publish' | 'prepare' | 'create' | 'lik
   ['template preview', ['qzone_template_blog']], ['template send', ['qzone_template_blog', 'publish']],
   ['journal preview', ['qzone_journal']], ['journal prepare', ['qzone_journal', 'prepare']],
   ['feed list', ['qzone_friend_feed']], ['feed preview', ['qzone_feed_like']], ['feed like', ['qzone_feed_like', 'like']],
+  ['feed comments', ['qzone_feed_comments']],
+  ['feed comment-preview', ['qzone_feed_comment']], ['feed comment', ['qzone_feed_comment', 'publish']],
+  ['feed repost-preview', ['qzone_feed_repost']], ['feed repost', ['qzone_feed_repost', 'publish']],
   ['board list', ['qzone_board_list']], ['board preview', ['qzone_board_send']], ['board send', ['qzone_board_send', 'publish']],
   ['comment list', ['qzone_comment_list']], ['comment preview', ['qzone_comment_send']], ['comment send', ['qzone_comment_send', 'publish']],
   ['album list', ['qzone_album_list']], ['album photos', ['qzone_album_photos']],
@@ -32,6 +35,7 @@ const help = `qq-mcp <命令> [选项]    node server.js <命令> [选项]
   blog preview | blog send | template preview | template send
   journal preview | journal prepare
   feed list | feed preview | feed like
+  feed comments | feed comment-preview | feed comment | feed repost-preview | feed repost
   board list | board preview | board send
   comment list | comment preview | comment send
   album list | album photos | album preview | album create

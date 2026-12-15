@@ -18,6 +18,8 @@ node server.js post preview --profile default --task-id demo-01 --text "早安" 
 
 | 命令 | 用途 |
 | --- | --- |
+| `feed comments` / `feed comment-preview` / `feed comment` | 用 --feed-ref 查询、预览和发表评论，回复指定评论时另传 --reply-ref |
+| `feed repost-preview` / `feed repost` | 用 --feed-ref 和 --visibility 预览或原生转发单条动态，可用 --text 附言 |
 | `feed list` / `feed preview` / `feed like` | 查询首页动态并按 --feed-ref 预览或点赞，见[开关与授权](feed.md) |
 | `board list` / `board preview` / `board send` | 查询本人留言板、预览或发送，回复时传 --reply-ref |
 | `comment list` / `comment preview` / `comment send` | 用 --post-ref 指定本人的说说，回复时传 --reply-ref，见[互动权限](interactions.md) |

@@ -20,9 +20,10 @@ type Target = { owner: string; key: string; author: string; text: string }
 // Called inside the page. Re-check the exact card and button in the same JS turn as the click.
 function inspect({ id, target }: { id: string; target?: Target }) {
   const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible'
-  const entries: (Target & { liked: boolean | null; time: string | null })[] = []
+  const entries: (Target & { index: number; liked: boolean | null; time: string | null })[] = []
   const buttons: (HTMLElement | undefined)[] = []
-  const cards = Array.from(document.querySelectorAll<HTMLElement>('.f-single')).filter(visible).slice(0, 100)
+  const all = Array.from(document.querySelectorAll<HTMLElement>('.f-single'))
+  const cards = all.filter(visible).slice(0, 100)
   for (const card of cards) {
     if (card.parentElement?.closest('.f-single') || card.matches('.ad, .f-ad, [data-ad], [data-recommend]')) continue
     const top = (el: HTMLElement) => el.closest('.f-single') === card && visible(el) &&
@@ -55,7 +56,7 @@ function inspect({ id, target }: { id: string; target?: Target }) {
       if (yes && !off) liked = true
       if (!yes && (off || labels.some(v => v === '赞' || v === '点赞'))) liked = false
     }
-    entries.push({ owner, key, author, text, liked,
+    entries.push({ index: all.indexOf(card), owner, key, author, text, liked,
       time: card.querySelector<HTMLElement>('.f-time')?.innerText.trim().slice(0, 50) || null })
     buttons.push(button)
   }
@@ -69,6 +70,18 @@ function inspect({ id, target }: { id: string; target?: Target }) {
 
 function reference(id: string, row: Target) {
   return createHash('sha256').update(JSON.stringify(['feed', id, row.owner, row.key, row.author, row.text])).digest('hex')
+}
+
+// Resolve the opaque reference again on every operation. Never take a URL or DOM selector from the caller.
+export async function locateFeed(page: Page, id: string, feedRef: string) {
+  if (account(page) !== id) return
+  await page.locator('.f-single:visible').first().waitFor({ timeout: 8000 })
+  const rows = await page.evaluate(inspect, { id })
+  const matches = rows.filter(row => reference(id, row) === feedRef)
+  if (account(page) !== id || matches.length !== 1) return
+  const { index, owner, key, author, text } = matches[0]
+  const root = page.locator('.f-single').nth(index)
+  return { root, owner, key, author, text }
 }
 
 export async function visitFeed(page: Page, id: string, query: Query, review?: Approval, root?: string) {

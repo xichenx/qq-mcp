@@ -26,8 +26,9 @@ article button{margin-top:.5rem}strong{color:#17489c}a{color:#184db5}
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
-export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' | 'like' = 'post') {
-  const heading = { post: '核对说说', album: '核对新建相册名称', interaction: '核对留言或评论', like: '核对点赞的作者和动态' }[kind]
+export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' | 'like' | 'feed-comment' | 'repost' = 'post') {
+  const heading = { post: '核对说说', album: '核对新建相册名称', interaction: '核对留言或评论', like: '核对点赞的作者和动态',
+    'feed-comment': '核对好友动态和评论', repost: '核对原动态和转发范围' }[kind]
   const base = (kind === 'post' ? '/approve' : '/approve-' + kind) + (profile === 'default' ? '' : '/' + profile)
   if (!/^[0-9a-f]{64}$/.test(digest)) throw Error('Invalid QQ_MCP_APPROVAL_SHA256')
   const pending = new Map<string, Request>()
@@ -35,7 +36,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
     for (const [key, item] of pending) if (item.expires <= now()) pending.delete(key)
   }
   function request(data: Draft) {
-    if ((kind === 'interaction' || kind === 'like') !== (data.visibility === 'inherited')) return { status: 'invalid_visibility' }
+    if ((kind === 'interaction' || kind === 'like' || kind === 'feed-comment') !== (data.visibility === 'inherited')) return { status: 'invalid_visibility' }
     prune()
     let item = pending.get(data.taskId)
     if (item && (item.data.text !== data.text || item.data.visibility !== data.visibility)) {
