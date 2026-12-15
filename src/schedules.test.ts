@@ -45,6 +45,11 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
   assert.equal(created.visibility, 'private')
   const { scheduleId } = created
   assert(typeof scheduleId === 'string')
+  assert.deepEqual(await reg('qzone_schedule_grants', {}), {
+    status: 'ready', grants: [{ ...config, scheduleId, visibility: 'private' }]
+  })
+  const otherAccount = await connect('stdio', '9999')
+  assert.deepEqual((await otherAccount('qzone_schedule_grants', {})).grants, [])
   const task = { ...call, scheduleId }
   assert.equal((await execute(post, task)).visibility, 'private')
   assert.equal((await execute(post, { ...task, publish: true })).status, 'disabled')

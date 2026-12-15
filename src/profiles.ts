@@ -54,8 +54,8 @@ export function profiles(env = process.env, local = false) {
     if (!entries.has(key)) throw Error('Missing or unknown QQ profile')
     return context.run({ name: key, id: entries.get(key) }, fn)
   }
-  function register(server: McpServer) {
-    if (!multiple) return
+  function register(server: McpServer, includeSingle = false) {
+    if (!multiple && !includeSingle) return
     server.registerTool('qzone_accounts', {
       description: '列出可用 QQ 别名和尾号。仅表示已配置，登录状态请用 qzone_status 检查。',
       inputSchema: {}, annotations: { readOnlyHint: true, openWorldHint: false }

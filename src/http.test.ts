@@ -31,7 +31,7 @@ test('HTTP auth, discovery and cross-platform previews', async t => {
   const headers = { Authorization: 'Bearer ' + token }
   assert.equal((await fetch(url, { method: 'POST', headers: { ...headers, origin: 'https://example.org' } })).status, 403)
   await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }))
-  assert.equal((await client.listTools()).tools.length, 7)
+  assert.equal((await client.listTools()).tools.length, 8)
   const payload = { text: '早安', taskId: 'morning-01' }
   const denied = await client.callTool({ name: 'qzone_post', arguments: { ...payload, publish: true } })
   assert.equal(readResult(denied).status, 'cancelled')

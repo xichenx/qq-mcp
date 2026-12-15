@@ -4,7 +4,7 @@ import type { Task, Result } from './contracts.js'
 import type { Tool } from './approval.js'
 import { range } from './contracts.js'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile, unlink, rmdir } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, writeFile, unlink, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { home } from './qzone.js'
@@ -82,6 +82,26 @@ export async function scheduledInput<T extends Task>(tool: Tool, args: T): Promi
 }
 
 export function registerSchedules(server: McpServer, wrap: typeof import('./tools.js').wrap, fields: z.ZodRawShape = {}) {
+  server.registerTool('qzone_schedule_grants', {
+    description: '列出当前账号的本地定时授权，不包含远程计时器或其他账号。手帐按 Android 设备绑定。',
+    inputSchema: fields, annotations: { readOnlyHint: true, openWorldHint: false }
+  }, wrap(async () => {
+    const grants = []
+    const files = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    for (const filename of files.sort()) {
+      if (!filename.endsWith('.json')) continue
+      const key = id.safeParse(filename.slice(0, -5))
+      if (!key.success) continue
+      const item = await load(key.data)
+      if (!item) continue
+      const { scheduleId, tool, description, visibility } = item
+      grants.push({ scheduleId, tool, description, visibility })
+    }
+    return { status: 'ready', grants }
+  }))
   server.registerTool('qzone_schedule_authorize', {
     description: '创建定时任务时先调用，用户确认后将返回的 scheduleId 交给调度器。修改可见范围时传原 scheduleId 重新确认。仅管理授权，不创建计时器。',
     inputSchema: {

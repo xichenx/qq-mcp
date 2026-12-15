@@ -49,5 +49,8 @@ switch (process.argv[2] ?? 'stdio') {
     listener.on('listening', () => console.error('QQ MCP http://127.0.0.1:' + portOf(listener) + '/mcp'))
     break
   }
-  default: throw Error('Usage: qq-mcp [stdio|private|remote|login-headless|approve-post|scheduled|http|scheduled-http|login|check]')
+  default: {
+    const { main } = await import('./cli.js')
+    process.exitCode = await main(process.argv.slice(2))
+  }
 }

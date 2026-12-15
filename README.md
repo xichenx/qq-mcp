@@ -2,6 +2,10 @@
 
 面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
 
+### 命令行 CLI
+
+构建后运行 `node server.js --help`。可直接使用 `accounts`、`post preview`、`album list` 和 `schedule list` 等命令。CLI 在进程内调用同一套 MCP 工具，普通写入需交互确认。见[命令与定时授权示例](docs/cli.md)。
+
 ### NAS / Docker 自托管
 
 希望 Mac 关机后继续从手机调用，可在常在线主机部署 [个人远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
@@ -45,6 +49,7 @@
 | qzone_schedule_create | 远程定时草稿，手机选择账号和范围后启用 | 隔离环境 MCP 与确认页测试 |
 | qzone_schedule_list | 查看计划、最近结果和管理入口 | OAuth 权限隔离测试 |
 | qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
+| qzone_schedule_grants | 查询当前绑定可用的本地定时授权 | CLI 与 MCP 账号隔离测试 |
 | qzone_schedule_revoke | 普通入口撤销授权 | 下次执行拒绝 |
 | qzone_album_list | 按关键词查询相册名称和照片数 | 模拟网页 |
 | qzone_album_photos | 按相册全名查看照片清单 | 模拟网页 |

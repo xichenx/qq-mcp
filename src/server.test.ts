@@ -20,7 +20,7 @@ test('stdio discovery, preview, validation and write gate', async t => {
     command: process.execPath, args: ['server.js'], env: { QZONE_ALLOW_PUBLISH: '0' }
   }))
   t.after(() => client.close())
-  assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['qzone_blog', 'qzone_journal', 'qzone_post', 'qzone_schedule_authorize', 'qzone_schedule_revoke', 'qzone_status', 'qzone_template_blog'])
+  assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['qzone_blog', 'qzone_journal', 'qzone_post', 'qzone_schedule_authorize', 'qzone_schedule_grants', 'qzone_schedule_revoke', 'qzone_status', 'qzone_template_blog'])
   const post = (extra: Record<string, unknown>) => client.callTool({ name: 'qzone_post', arguments: { ...args, ...extra } })
   assert.deepEqual(readResult(await post({})), { status: 'preview', ...args, visibility: 'public', photos: 0, video: false })
   assert.equal((await post({ visibility: 'invalid' })).isError, true)
