@@ -24,8 +24,9 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0', albums = '0') => {
-    const listener = remoteApp({ ...env, QZONE_ALLOW_ALBUMS: albums, QZONE_ALLOW_ALBUM_CREATE: albums, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0', albums = '0', interactions = '0') => {
+    const listener = remoteApp({ ...env, QZONE_ALLOW_INTERACTIONS: interactions,
+      QZONE_ALLOW_INTERACTION_WRITE: interactions, QZONE_ALLOW_ALBUMS: albums, QZONE_ALLOW_ALBUM_CREATE: albums, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -88,6 +89,15 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.equal(sends, 1)
   const secret = randomBytes(32).toString('hex')
   const digest = createHash('sha256').update(secret).digest('hex')
+  const socialUrl = await start('0', digest, '{"work":"98765"}', '0', '1', '0', '1')
+  const socialTools = async (scope: string) =>
+    (await (await client(socialUrl, { scope: 'qzone.preview ' + scope })).listTools()).tools
+      .map(t => t.name).filter(name => /^qzone_(board|comment)_/.test(name)).sort()
+  assert.deepEqual(await socialTools('qzone.read qzone.interactions.write'), [])
+  assert.deepEqual(await socialTools('qzone.interactions'), ['qzone_board_list'])
+  assert.deepEqual(await socialTools('qzone.interactions qzone.read'), ['qzone_board_list', 'qzone_comment_list'])
+  assert.deepEqual(await socialTools('qzone.interactions qzone.read qzone.interactions.write'),
+    ['qzone_board_list', 'qzone_board_send', 'qzone_comment_list', 'qzone_comment_send'])
   const albumUrl = await start('0', digest, '{"work":"98765"}', '0', '1', '1')
   const albumReader = await client(albumUrl, { scope: 'qzone.preview qzone.albums' })
   assert.deepEqual((await albumReader.listTools()).tools.map(t => t.name).sort(),

@@ -18,6 +18,8 @@ node server.js post preview --profile default --task-id demo-01 --text "早安" 
 
 | 命令 | 用途 |
 | --- | --- |
+| `board list` / `board preview` / `board send` | 查询本人留言板、预览或发送，回复时传 --reply-ref |
+| `comment list` / `comment preview` / `comment send` | 用 --post-ref 指定本人的说说，回复时传 --reply-ref，见[互动权限](interactions.md) |
 | `post list --keyword 旅行 --limit 5` | 查询已加载的本人说说，须设置 QZONE_ALLOW_READ_POSTS=1 |
 | `post preview` / `post send` | 预览或发表说说，支持重复传 --photo 或单个 --video，使用 QZONE_MEDIA_DIR 内的文件 |
 | `blog preview` / `blog send` | 普通日志，传 --title、--text，可选 --allow-repost |

@@ -2,9 +2,9 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { urlencoded, type Express } from 'express'
 import type { z } from 'zod'
 import type { draft } from './post.js'
-import { scopes } from './approval.js'
+import { audience, scopes } from './approval.js'
 
-type Draft = z.infer<typeof draft>
+type Draft = z.infer<typeof draft> | { taskId: string; text: string; visibility: 'inherited' }
 type Request = { id: string; data: Draft; expires: number; nonce?: string; approved?: boolean }
 export const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 export const html = (body: string, label = '单次授权') => `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -26,14 +26,15 @@ article button{margin-top:.5rem}strong{color:#17489c}a{color:#184db5}
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
-export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' = 'post') {
-  const base = (kind === 'album' ? '/approve-album' : '/approve') + (profile === 'default' ? '' : '/' + profile)
+export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' = 'post') {
+  const base = (kind === 'post' ? '/approve' : '/approve-' + kind) + (profile === 'default' ? '' : '/' + profile)
   if (!/^[0-9a-f]{64}$/.test(digest)) throw Error('Invalid QQ_MCP_APPROVAL_SHA256')
   const pending = new Map<string, Request>()
   function prune() {
     for (const [key, item] of pending) if (item.expires <= now()) pending.delete(key)
   }
   function request(data: Draft) {
+    if ((kind === 'interaction') !== (data.visibility === 'inherited')) return { status: 'invalid_visibility' }
     prune()
     let item = pending.get(data.taskId)
     if (item && (item.data.text !== data.text || item.data.visibility !== data.visibility)) {
@@ -72,10 +73,10 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
           return res.sendStatus(403)
         }
         item.nonce = randomUUID()
-        return res.send(html(`<h1>${kind === 'album' ? '核对新建相册名称' : '核对说说'}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
-          <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
+        return res.send(html(`<h1>${kind === 'album' ? '核对新建相册名称' : kind === 'interaction' ? '核对留言或评论' : '核对说说'}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
+          <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${visibility === 'inherited' ? audience : scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
           <form method="post"><input type="hidden" name="nonce" value="${item.nonce}">
-          <fieldset><legend>请选择可见范围</legend>${Object.entries(scopes).map(([key, name]) =>
+          <fieldset><legend>请选择可见范围</legend>${Object.entries(visibility === 'inherited' ? { inherited: audience } : scopes).map(([key, name]) =>
             `<label><input type="radio" name="choice" required value="${key}">${name}</label>`).join('')}</fieldset>
           <button name="action" value="allow">仅授权这一次</button>
           <button name="action" value="deny" formnovalidate>拒绝</button></form>`))

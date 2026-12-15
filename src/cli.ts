@@ -8,7 +8,6 @@ import { registerQzone } from './tools.js'
 import { profiles } from './profiles.js'
 import { loadOwner } from './scan.js'
 import { readResult } from './contracts.js'
-import { scopes } from './approval.js'
 
 const routes = new Map<string, [string, ('publish' | 'prepare' | 'create')?]>([
   ['accounts', ['qzone_accounts']], ['status', ['qzone_status']],
@@ -16,6 +15,8 @@ const routes = new Map<string, [string, ('publish' | 'prepare' | 'create')?]>([
   ['blog preview', ['qzone_blog']], ['blog send', ['qzone_blog', 'publish']],
   ['template preview', ['qzone_template_blog']], ['template send', ['qzone_template_blog', 'publish']],
   ['journal preview', ['qzone_journal']], ['journal prepare', ['qzone_journal', 'prepare']],
+  ['board list', ['qzone_board_list']], ['board preview', ['qzone_board_send']], ['board send', ['qzone_board_send', 'publish']],
+  ['comment list', ['qzone_comment_list']], ['comment preview', ['qzone_comment_send']], ['comment send', ['qzone_comment_send', 'publish']],
   ['album list', ['qzone_album_list']], ['album photos', ['qzone_album_photos']],
   ['album preview', ['qzone_album_create']], ['album create', ['qzone_album_create', 'create']],
   ['schedule list', ['qzone_schedule_grants']], ['schedule authorize', ['qzone_schedule_authorize']],
@@ -29,6 +30,8 @@ const help = `qq-mcp <命令> [选项]    node server.js <命令> [选项]
   post list | post preview | post send
   blog preview | blog send | template preview | template send
   journal preview | journal prepare
+  board list | board preview | board send
+  comment list | comment preview | comment send
   album list | album photos | album preview | album create
   schedule list | schedule authorize | schedule revoke  （本地授权）
   schedule preview | schedule run  （按已有授权预览或执行一次说说）
@@ -37,9 +40,8 @@ const help = `qq-mcp <命令> [选项]    node server.js <命令> [选项]
 例：node server.js post preview --text "早安" --task-id demo --visibility private
 普通写入需在终端选择权限。命令结果为 JSON。不带命令启动 stdio MCP。`
 
-async function ask(message: string, signal: AbortSignal) {
+async function ask(message: string, signal: AbortSignal, choices: string[]) {
   const rl = createInterface({ input: process.stdin, output: process.stderr })
-  const choices = Object.values(scopes)
   try {
     const prompt = message.replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
     const answer = await rl.question(prompt + '\n' + choices.map((s, i) => (i + 1) + '. ' + s).join('  ') +
@@ -91,7 +93,9 @@ export async function invoke(argv: string[], prompt?: typeof ask) {
     { capabilities: prompt ? { elicitation: { form: {} } } : {} })
   if (prompt) client.setRequestHandler(ElicitRequestSchema, async ({ params }, extra) => {
     if (!('requestedSchema' in params) || !params.requestedSchema.properties.visibility) return { action: 'cancel' }
-    const visibility = await prompt(params.message, extra.signal)
+    const field = params.requestedSchema.properties.visibility
+    if (!('enum' in field) || !Array.isArray(field.enum)) return { action: 'cancel' }
+    const visibility = await prompt(params.message, extra.signal, field.enum)
     if (!visibility) return { action: 'cancel' }
     return { action: 'accept', content: { visibility } }
   })

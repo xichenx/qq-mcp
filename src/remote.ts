@@ -12,7 +12,7 @@ import { profiles, expectedAccount, profileName, type Profiles } from './profile
 import { timedPosts, type Exclusive } from './timed-posts.js'
 import { schedulePage } from './schedule-page.js'
 import { recentInput, readRecent, recentDescription } from './recent.js'
-import { registerAlbums, wrap } from './tools.js'
+import { registerAlbums, registerInteractions, wrap } from './tools.js'
 
 const preview = 'qzone.preview'
 const read = 'qzone.read'
@@ -99,15 +99,26 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
       albumReviews.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key, 'album'))
     })
   }
+  const interactions = env.QZONE_ALLOW_INTERACTIONS === '1'
+  const interact = interactions && env.QZONE_ALLOW_INTERACTION_WRITE === '1'
+  const interactionReviews = new Map<string, ReturnType<typeof mobileApproval>>()
+  if (interact) {
+    if (!digest) throw Error('Interactions require mobile approval')
+    for (const key of accounts.names) accounts.run(key, () => {
+      interactionReviews.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key, 'interaction'))
+    })
+  }
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
     subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : []),
+      ...(interactions ? ['qzone.interactions'] : []), ...(interact ? ['qzone.interactions.write'] : []),
       ...(albums ? ['qzone.albums'] : []), ...(createAlbum ? ['qzone.albums.create'] : [])],
     create: scopes => {
       const modules = [postPreview]
       const canPost = enabled && scopes.includes(write)
       const canRead = reading && scopes.includes(read)
       const canBrowse = albums && scopes.includes('qzone.albums')
-      if (canPost || canRead || canBrowse) modules.push({ name: 'qzone.accounts', register: accounts.register })
+      const canInteract = interactions && scopes.includes('qzone.interactions')
+      if (canPost || canRead || canBrowse || canInteract) modules.push({ name: 'qzone.accounts', register: accounts.register })
       if (canPost) {
         modules.push(owner)
         if (portal && scopes.includes(schedule)) modules.push(portal.tools)
@@ -122,11 +133,16 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
       if (canBrowse) modules.push({ name: 'qzone.albums', register(server) {
         registerAlbums(server, accounts, exclusive, createAlbum && scopes.includes('qzone.albums.create'), albumReviews)
       } })
+      if (canInteract) modules.push({ name: 'qzone.interactions', register(server) {
+        registerInteractions(server, accounts, exclusive, canRead,
+          interact && scopes.includes('qzone.interactions.write'), interactionReviews)
+      } })
       return compose(modules)
     }
   })
   for (const review of reviews.values()) review.mount(app)
   for (const review of albumReviews.values()) review.mount(app)
+  for (const review of interactionReviews.values()) review.mount(app)
   portal?.mount(app)
   return Object.assign(app, { jobs })
 }

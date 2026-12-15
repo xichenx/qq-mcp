@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Page } from 'playwright-core'
 import { account, withSpacePage } from './qzone.js'
@@ -19,6 +20,12 @@ export async function readRecent(input: Query, expected?: string) {
 
 // Use only the already-loaded home feed. Never follow links or expand comments.
 export async function collectRecent(page: Page, id: string, query: Query) {
+  const result = await verifiedFeed(page, id, query)
+  if (!('posts' in result) || !result.posts) return result
+  return { ...result, posts: result.posts.map(({ index, ...post }) => post) }
+}
+
+export async function verifiedFeed(page: Page, id: string, query: Query) {
   if (!/^\d+$/.test(id) || account(page) !== id) return { status: 'account_mismatch' }
   const cards = page.locator('.f-single:visible')
   try {
@@ -30,7 +37,7 @@ export async function collectRecent(page: Page, id: string, query: Query) {
     const keyword = query.keyword?.toLowerCase()
     const posts = []
     let checked = 0
-    for (const card of nodes.slice(0, 100)) {
+    for (const [index, card] of nodes.slice(0, 100).entries()) {
       const author = card.querySelector<HTMLAnchorElement>('.f-nick a[href], a.f-nick[href]')
       if (!author || author.closest('.f-single') !== card) continue
       let url
@@ -51,12 +58,17 @@ export async function collectRecent(page: Page, id: string, query: Query) {
       checked++
       if (keyword && !text.toLowerCase().includes(keyword)) continue
       const time = card.querySelector<HTMLElement>('.f-time')?.innerText.trim().slice(0, 50)
-      posts.push({ text: text.slice(0, 1000), truncated: text.length > 1000, time: time || null })
+      const key = card.getAttribute('data-tid') || (mood ? new URL(link!.href).pathname.split('/')[3] : null)
+      posts.push({ index, key, text, truncated: text.length > 1000, time: time || null })
       if (posts.length === query.limit) break
     }
     return { checked, posts }
   }, { id, query })
   if (account(page) !== id) return { status: 'account_mismatch' }
   if (!result.checked) return { status: 'no_verified_posts', message: '当前动态页未识别到本人文字说说，无法判断是否发布。' }
-  return { status: 'ready', scope: 'loaded_feed', ...result }
+  const posts = result.posts.map(({ key, text, ...post }) => {
+    const postRef = key ? createHash('sha256').update(JSON.stringify([id, key, text])).digest('hex') : undefined
+    return { ...post, text: text.slice(0, 1000), ...(postRef ? { postRef } : {}) }
+  })
+  return { status: 'ready', scope: 'loaded_feed', checked: result.checked, posts }
 }
