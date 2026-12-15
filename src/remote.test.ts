@@ -8,12 +8,12 @@ import { join } from 'node:path'
 import { generateKeyPair, SignJWT } from 'jose'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 
 const home = process.env.HOME = await mkdtemp(join(tmpdir(), 'qq-remote-'))
 test.after(() => rm(home, { recursive: true, force: true }))
-const { remoteApp } = await import('./remote.js')
-const { allowPost } = await import('./consent.js')
+const { remoteApp } = await import('./adapters/mcp/remote.js')
+const { allowPost } = await import('./core/consent.js')
 const env = { QQ_MCP_RESOURCE: 'https://qq.example/mcp', QQ_MCP_ISSUER: 'https://issuer.example',
   QQ_MCP_JWKS: 'https://issuer.example/keys', QQ_MCP_CLIENT_ID: 'agent', QQ_MCP_SUBJECT: 'owner',
   QZONE_ACCOUNT: '12345', QZONE_ALLOW_PUBLISH: '1' }

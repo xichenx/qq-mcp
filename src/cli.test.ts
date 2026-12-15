@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 
 const home = process.env.HOME = await mkdtemp(join(tmpdir(), 'qq-cli-'))
 test.after(() => rm(home, { force: true, recursive: true }))

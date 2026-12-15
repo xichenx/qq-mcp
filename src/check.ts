@@ -1,9 +1,9 @@
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { fileURLToPath } from 'node:url'
 
-import { profileName, profiles } from './profiles.js'
+import { profileName, profiles } from './core/profiles.js'
 const accounts = profiles(process.env, true)
 const client = new Client({ name: 'qq-mcp-check', version: '1.0.0' })
 try {

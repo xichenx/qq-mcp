@@ -1,11 +1,11 @@
 import { chromium } from 'playwright-core'
-import { browserLocation } from './qzone.js'
+import { browserLocation } from './providers/playwright/qzone.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import express from 'express'
-import { mobileApproval } from './mobile.js'
+import { mobileApproval } from './adapters/web/mobile.js'
 
 test('browser review escapes content, supports rejection and expires pending and approved requests', async t => {
   const resource = new URL('https://qq.example/mcp')

@@ -1,4 +1,4 @@
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -7,9 +7,9 @@ import { generateKeyPair, SignJWT } from 'jose'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { oauthConfig, previewApp } from './oauth.js'
-import { compose } from './modules.js'
-import { postPreview } from './preview-module.js'
+import { oauthConfig, previewApp } from './adapters/mcp/oauth.js'
+import { compose } from './adapters/mcp/modules.js'
+import { postPreview } from './adapters/mcp/preview-module.js'
 
 const input = { text: 'ChatGPT 定时发布测试', taskId: 'preview-test', visibility: 'private' }
 async function verify(client: Client) {

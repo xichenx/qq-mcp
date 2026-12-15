@@ -6,13 +6,37 @@ import { tmpdir } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { readResult, type Result } from './contracts.js'
+import { readResult, type Result } from './core/contracts.js'
 
 const home = process.env.HOME = await mkdtemp(join(tmpdir(), 'qq-private-'))
 process.env.QZONE_ACCOUNT = '12345'
-const { loginController, ensureLogin } = await import('./scan.js')
-const { allowPost, takePostConsent } = await import('./consent.js')
+const { loginController, ensureLogin } = await import('./providers/playwright/scan.js')
+const { allowPost, takePostConsent } = await import('./core/consent.js')
 test.after(() => rm(home, { recursive: true, force: true }))
+
+test('only matching one-time private text consent takes precedence over a form', async () => {
+  const { localRegistry } = await import('./modules/qzone/local.js')
+  const { providers } = await import('./providers/index.js')
+  const env = { QZONE_ACCOUNT: '12345', QZONE_ALLOW_PUBLISH: '1' }
+  const args = { text: '文案✨', taskId: 'private-form', visibility: 'public', publish: true }
+  let forms = 0
+  let sends = 0
+  const options = {
+    env, confirmation: { supported: () => true, choose: async () => { forms++; return undefined } },
+    provider: { ...providers, publish: async () => { sends++; return { status: 'published' } } }
+  }
+  const registry = localRegistry({ ...options, privateHost: true })
+  await allowPost({ account: '12345', text: args.text, taskId: args.taskId, visibility: args.visibility })
+  assert.equal((await localRegistry(options).execute('qzone_post', args)).status, 'cancelled')
+  for (const change of [{ text: 'other' }, { visibility: 'private' }, { taskId: 'other' }]) {
+    assert.equal((await registry.execute('qzone_post', { ...args, ...change })).status, 'cancelled')
+  }
+  assert.equal((await registry.execute('qzone_post', { ...args, publish: false })).status, 'preview')
+  assert.equal((await registry.execute('qzone_post', args)).status, 'published')
+  assert.equal((await registry.execute('qzone_post', args)).status, 'cancelled')
+  assert.equal(forms, 5)
+  assert.equal(sends, 1)
+})
 
 test('login requests share a running scan, complete or fail without exposing secrets', async () => {
   let finish!: (result: Result) => void

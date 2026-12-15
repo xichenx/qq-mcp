@@ -1,4 +1,4 @@
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 import type { TestContext } from 'node:test'
 import type { ElicitRequest, ElicitResult } from '@modelcontextprotocol/sdk/types.js'
 import test from 'node:test'

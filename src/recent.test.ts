@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-import { browserLocation } from './qzone.js'
-import { collectRecent, readRecent, recentInput } from './recent.js'
+import { browserLocation } from './providers/playwright/qzone.js'
+import { collectRecent, readRecent, recentInput } from './providers/playwright/recent.js'
 
 test('recent posts require the owner and only return bounded matching text', async t => {
   assert.equal((await readRecent({ limit: 2 })).status, 'account_required')

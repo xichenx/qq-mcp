@@ -1,4 +1,4 @@
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import test from 'node:test'
@@ -13,7 +13,7 @@ import { join } from 'node:path'
 const home = process.env.HOME = await mkdtemp(join(tmpdir(), 'qq-http-test-'))
 process.env.QZONE_ACCOUNT = '12345'
 process.env.QZONE_ALLOW_PUBLISH = '1'
-const { listen, portOf } = await import('./http.js')
+const { listen, portOf } = await import('./adapters/mcp/http.js')
 
 test('HTTP auth, discovery and cross-platform previews', async t => {
   t.after(() => rm(home, { recursive: true, force: true }))

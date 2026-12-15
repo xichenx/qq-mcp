@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-import { browserLocation } from './qzone.js'
-import { inspectAlbums, createInput } from './albums.js'
+import { browserLocation } from './providers/playwright/qzone.js'
+import { inspectAlbums, createInput } from './providers/playwright/albums.js'
 
 test('album navigation checks owner, duplicate names, metadata boundaries and creation settings', async t => {
   const browser = await chromium.launch(browserLocation())
@@ -48,7 +48,7 @@ test('album writes need an interactive choice and never appear in scheduled mode
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js')
   const { ElicitRequestSchema } = await import('@modelcontextprotocol/sdk/types.js')
-  const { readResult } = await import('./contracts.js')
+  const { readResult } = await import('./core/contracts.js')
   for (const mode of ['scheduled', 'stdio']) {
     const client = new Client({ name: 'test', version: '1' }, { capabilities: { elicitation: { form: {} } } })
     let asks = 0

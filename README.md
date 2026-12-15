@@ -2,9 +2,50 @@
 
 面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
 
+## 只发说说，最快接入
+
+已有配置可原样使用。新用户只想在 Codex 或 Claude Code 里发说说，可以选用 `posts` 精简入口。执行电脑安装 Node.js 20+ 和 Google Chrome，在仓库根目录运行一次 `npm ci`。无需部署 HTTP 服务、配置 OAuth 或连接 Android 设备。
+
+在客户端选择下面一种配置，替换为本机 `server.js` 的绝对路径。示例开启发布能力，真实发布仍需确认。只想预览可去掉 `QZONE_ALLOW_PUBLISH`。
+
+**Codex 配置片段**
+
+```toml
+[mcp_servers.qq]
+command = "node"
+args = ["/absolute/path/qq-mcp/server.js", "posts"]
+tool_timeout_sec = 300
+
+[mcp_servers.qq.env]
+QZONE_ALLOW_PUBLISH = "1"
+```
+
+**Claude Code 等使用 mcpServers 的客户端**
+
+```json
+{
+  "mcpServers": {
+    "qq": {
+      "command": "node",
+      "args": ["/absolute/path/qq-mcp/server.js", "posts"],
+      "env": { "QZONE_ALLOW_PUBLISH": "1" }
+    }
+  }
+}
+```
+
+重载客户端后，依次对 Agent 说下面两句话。
+
+1. “用 QQ 登录空间，查询登录进度并核对账号。” 首次登录需用手机 QQ 扫描电脑上的二维码。后续优先复用会话，失效时再扫码。
+2. “预览一条仅自己可见的说说，正文是早安，任务 ID 为 demo-001，不发布。” 核对后再要求发布并在权限表单选择可见范围。若客户端不支持表单，纯文字可用[终端单次授权](docs/agent-integration.md)确认。
+
+单账号只提供 `qzone_login`、`qzone_login_status`、`qzone_status` 和 `qzone_post`。预览使用 `qzone_post` 的 `publish=false`。多账号另提供 `qzone_accounts`。需要定时发布请看[本地授权与定时执行](docs/cli.md)或[手机定时管理](docs/remote-schedules.md)，执行主机需要在任务执行时在线。
+
+## 其他使用方式
+
 ### 命令行 CLI
 
-构建后运行 `node server.js --help`。可直接使用 `accounts`、`post preview`、`album list` 和 `schedule list` 等命令。CLI 在进程内调用同一套 MCP 工具，普通写入需交互确认。见[命令与定时授权示例](docs/cli.md)。
+构建后运行 `node server.js --help`。可直接使用 `accounts`、`post preview`、`album list` 和 `schedule list` 等命令。CLI 与 MCP 直接共用业务逻辑，普通写入需交互确认。见[命令与定时授权示例](docs/cli.md)。
 
 ### NAS / Docker 自托管
 
@@ -77,13 +118,15 @@
 
 ## 构建与开发
 
+参阅[架构与扩展](docs/architecture.md)和[工具与 CLI 对照表](docs/capabilities.md)。
+
 Node.js 服务和测试使用 TypeScript 严格模式，源码位于 `src/`。根目录的 `server.js` 保留原有 MCP 客户端启动路径。Android 端继续使用 `android/` 下的 Python 与 Java 文件。
 
 - 首次运行 `npm ci` 时会通过 prepare 脚本编译到 `dist/`，构建需安装开发依赖。若禁用了 npm 脚本，请另行执行 `npm run build`。
 - 修改源码后运行 `npm run typecheck` 检查类型，用 `npm run build` 生成 JavaScript 并重启服务。`npm test` 会先构建再运行 Node.js 测试，另用 `python3 -B android/test_journal.py` 运行 Android 模拟测试。
 - 生产环境可在构建后运行 `npm prune --omit=dev --ignore-scripts`，保留 `package.json`、`server.js`、`dist/`、`node_modules/` 和 `android/` 的相对位置。运行时无需 TypeScript 编译器。
 
-## 快速接入
+## 完整服务接入
 
 在运行服务的机器上安装 Node.js 20+ 和 Google Chrome，在项目根目录执行以下命令。仅预览无需登录。网页版首次扫码需要图形界面，后续可以无头执行。可用 `QZONE_BROWSER=chromium` 选择已安装的 Playwright Chromium，当前实测使用 Chrome。
 
@@ -91,7 +134,6 @@ Node.js 服务和测试使用 TypeScript 严格模式，源码位于 `src/`。�
 npm ci
 npm run login
 npm run check
-npm test
 ```
 
 登录窗口发现个人空间发表框后会自动关闭并重启验证。登录和执行任务不能同时使用一个浏览器配置。登录失效需在同一服务账户下重新扫码。专用资料和任务记录在 `~/.qq-mcp`，不要提交或分享。同一账号的浏览器资料一次只能由一个进程使用。
@@ -201,4 +243,5 @@ Android 执行机需 Python 3、sh、JDK 17、Android SDK Platform 36 和 Build 
 - preview 只预览。confirmation_required 需要支持 MCP 表单的客户端。cancelled 表示未批准。
 - disabled 表示服务开关关闭或未配置 Android 序列号。account_required、account_mismatch、login_required 分别表示缺少 QQ 号、账号不符和需要登录。
 - prepared 与 already_prepared 只表示手机手帐准备就绪或已有准备记录。published 与 already_published 表示检测到发表结果或已有成功记录。
+- 说说点击发表后若即时列表未确认，服务会刷新页面只读复查。仅当本人账号、完整正文、新动态 ID 和发布时间均匹配时确认成功，仍会核验附件及私密标识。此过程不会再次点击发表。
 - unknown 表示流程中断、未收到明确成功反馈或同一任务正在执行。请先核查动态、日志或手机草稿，不要自动更换任务 ID 重发。unavailable 时检查页面结构、旧草稿和浏览器配置锁。

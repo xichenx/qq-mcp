@@ -1,5 +1,5 @@
-import { expectedAccount } from './profiles.js'
-import { ensureLogin } from './scan.js'
+import { expectedAccount } from './core/profiles.js'
+import { ensureLogin } from './providers/playwright/scan.js'
 
 if (!/^\d+$/.test(expectedAccount() ?? '')) throw Error('Set QZONE_ACCOUNT before login')
 if (process.stdout.isTTY) throw Error('Redirect stdout to a private PNG file')

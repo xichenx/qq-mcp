@@ -7,15 +7,15 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { readResult } from './contracts.js'
+import { readResult } from './core/contracts.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 
 const root = process.env.HOME = await mkdtemp(join(tmpdir(), 'qq-profiles-'))
 test.after(() => rm(root, { recursive: true, force: true }))
-const { profiles, browserRoot, home, expectedAccount } = await import('./profiles.js')
-const { openBrowser, sessionPage } = await import('./qzone.js')
-const { currentLogin } = await import('./scan.js')
-const { allowPost, takePostConsent } = await import('./consent.js')
+const { profiles, browserRoot, home, expectedAccount } = await import('./core/profiles.js')
+const { openBrowser, sessionPage } = await import('./providers/playwright/qzone.js')
+const { currentLogin } = await import('./providers/playwright/scan.js')
+const { allowPost, takePostConsent } = await import('./core/consent.js')
 const { publish } = await import('./publish.js')
 const env = { HOME: root, QZONE_ACCOUNT: '123456', QZONE_PROFILES: '{"work":"987654"}' }
 const accounts = profiles(env)

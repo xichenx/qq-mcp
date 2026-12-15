@@ -1,8 +1,8 @@
-import { browserLocation } from './qzone.js'
+import { browserLocation } from './providers/playwright/qzone.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-import { prepareBlog } from './blog.js'
+import { prepareBlog } from './providers/playwright/blog.js'
 
 const sections = ['晨', '午', '夜'].map(heading => ({ heading, text: '测试段落\n第二行' }))
 const fields = ['属于我们的新年', '大家齐齐开心过新年', '新的一年新的愿望'].map((sample, i) =>

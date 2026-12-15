@@ -1,7 +1,7 @@
 import type { Page } from 'playwright-core'
-import { openBrowser, sessionPage, landing, composer, account } from './qzone.js'
+import { openBrowser, sessionPage, landing, composer, account } from './providers/playwright/qzone.js'
 
-import { checkLogin } from './scan.js'
+import { checkLogin } from './providers/playwright/scan.js'
 
 const current = await checkLogin()
 if (current.status === 'login_required') await interactiveLogin()

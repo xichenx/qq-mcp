@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { browserLocation } from './qzone.js'
-import { visitFeed } from './feed.js'
+import { browserLocation } from './providers/playwright/qzone.js'
+import { visitFeed } from './providers/playwright/feed.js'
 
 test('feed filters untrusted cards and likes only the single reviewed post', async t => {
   const root = await mkdtemp(join(tmpdir(), 'feed-test-'))

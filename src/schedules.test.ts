@@ -1,4 +1,4 @@
-import { readResult, type Task } from './contracts.js'
+import { readResult, type Task } from './core/contracts.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'

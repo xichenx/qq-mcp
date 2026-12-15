@@ -4,10 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { chromium } from 'playwright-core'
-import { browserLocation } from './qzone.js'
-import { visitFeed } from './feed.js'
-import { interact } from './interaction.js'
-import { repost, repostInput } from './repost.js'
+import { browserLocation } from './providers/playwright/qzone.js'
+import { visitFeed } from './providers/playwright/feed.js'
+import { interact } from './providers/playwright/interaction.js'
+import { repost, repostInput } from './providers/playwright/repost.js'
 
 test('friend comments and native reposts verify the source, consent, draft and audience', async t => {
   const root = await mkdtemp(join(tmpdir(), 'qq-repost-'))

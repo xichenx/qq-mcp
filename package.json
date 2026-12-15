@@ -9,6 +9,7 @@
     "test": "npm run build && node --test dist/*.test.js",
     "check": "node server.js check",
     "http": "node server.js http",
+    "docs:tools": "npm run build && node scripts/generate-tools.mjs",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepare": "npm run build",

@@ -1,11 +1,12 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { compose } from './modules.js'
-import { postPreview } from './preview-module.js'
-import { registerQzone } from './tools.js'
-import { loadOwner, currentLogin } from './scan.js'
-import { profiles, profileName } from './profiles.js'
+import { compose } from './adapters/mcp/modules.js'
+import { postPreview } from './adapters/mcp/preview-module.js'
+import { registerQzone } from './adapters/mcp/tools.js'
+import { loadOwner, currentLogin } from './providers/playwright/scan.js'
+import { profiles, profileName } from './core/profiles.js'
 await loadOwner()
 const accounts = profiles(process.env, true)
+const postsOnly = process.argv[2] === 'posts'
 const server = compose([
   { name: 'qzone.login', register(server) {
     const report = (result: { status: string }) => ({ content: [{ type: 'text' as const, text: JSON.stringify(accounts.multiple ? { ...result, profile: profileName() } : result) }] })
@@ -18,7 +19,7 @@ const server = compose([
       inputSchema: accounts.fields, annotations: { readOnlyHint: true, openWorldHint: false }
     }, async ({ profile }) => accounts.run(profile, () => report(currentLogin().status())))
   } },
-  postPreview,
-  { name: 'qzone', register: server => registerQzone(server, false, true, accounts) }
+  ...(postsOnly ? [] : [postPreview]),
+  { name: 'qzone', register: server => registerQzone(server, false, true, accounts, postsOnly) }
 ])
 await server.connect(new StdioServerTransport())
