@@ -16,7 +16,32 @@ export async function loadOwner() {
   }
 }
 
-export async function scan(showLogin?: (page: import('playwright-core').Page) => Promise<void>): Promise<Result> {
+async function verifyOwner(id: string, bind: boolean) {
+  if (bind && !process.env.QZONE_ACCOUNT) {
+    try {
+      await writeFile(owner, id, { flag: 'wx', mode: 0o600 })
+    } catch (e) {
+      if (!(e instanceof Error) || !('code' in e) || e.code !== 'EEXIST') throw e
+    }
+    await loadOwner()
+  }
+  return { status: !process.env.QZONE_ACCOUNT ? 'account_required'
+    : process.env.QZONE_ACCOUNT === id ? 'ready' : 'account_mismatch', suffix: id.slice(-4) }
+}
+
+export function checkLogin(bind = false) {
+  return withSession(({ id }) => verifyOwner(id, bind), undefined, true)
+}
+
+export async function ensureLogin(onScan: () => void, showLogin?: (page: import('playwright-core').Page) => Promise<void>,
+  check = () => checkLogin(true), open = scan): Promise<Result> {
+  const result = await check()
+  if (result.status !== 'login_required') return result
+  onScan()
+  return open(showLogin)
+}
+
+async function scan(showLogin?: (page: import('playwright-core').Page) => Promise<void>): Promise<Result> {
   const browser = await openBrowser(!!showLogin)
   let id: string | undefined
   try {
@@ -41,19 +66,11 @@ export async function scan(showLogin?: (page: import('playwright-core').Page) =>
   if (!id) return { status: 'login_timeout' }
   return withSession(async session => {
     if (session.id !== id) return { status: 'account_mismatch' }
-    if (!process.env.QZONE_ACCOUNT) {
-      try {
-        await writeFile(owner, session.id, { flag: 'wx', mode: 0o600 })
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-      }
-      await loadOwner()
-    }
-    return { status: process.env.QZONE_ACCOUNT === id ? 'ready' : 'account_mismatch', suffix: session.id.slice(-4) }
+    return verifyOwner(session.id, true)
   })
 }
 
-export function loginController(run = scan) {
+export function loginController(run: (onScan: () => void) => Promise<Result> = ensureLogin) {
   let pending = false
   let last: Result = { status: 'not_started' }
   return {
@@ -62,8 +79,10 @@ export function loginController(run = scan) {
     start() {
       if (pending) return last
       pending = true
-      last = { status: 'waiting_for_scan', message: '请用手机 QQ 扫描执行电脑上 QQ 空间的二维码，保持窗口打开。通过 qzone_login_status 查看结果。' }
-      void run().then(result => { last = result }, () => {
+      last = { status: 'checking_session', message: '正在复查已有登录，请通过 qzone_login_status 查询。此时无需扫码。' }
+      void run(() => {
+        last = { status: 'waiting_for_scan', message: '请用手机 QQ 扫描执行电脑上 QQ 空间的二维码，保持窗口打开。通过 qzone_login_status 查看结果。' }
+      }).then(result => { last = result }, () => {
         last = { status: 'login_failed', message: '请检查执行机桌面、专用浏览器是否被占用和 QQ 网络连接。' }
       }).finally(() => {
         pending = false

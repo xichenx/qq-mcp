@@ -1,6 +1,6 @@
 # 在 NAS 或服务器上自托管 qq-mcp
 
-这是一套单账号方案。手机上的 Agent 通过 HTTPS 调用常在线主机上的 MCP 服务，主机负责运行 Chromium 和保存 QQ 会话。Mac 可以关机。用户仍需要另一块屏幕显示二维码，发布时需要受信任的管理员终端确认。没有已配置的 OAuth 服务时，请继续使用原来的个人隧道。
+这是一套单账号方案。手机上的 Agent 通过 HTTPS 调用常在线主机上的 MCP 服务，主机负责运行 Chromium 和保存 QQ 会话。Mac 可以关机。用户仍需要另一块屏幕显示二维码，发布时可选择手机浏览器确认或受信任的管理员终端确认。没有已配置的 OAuth 服务时，请继续使用原来的个人隧道。
 
 ## 1. 配置
 
@@ -34,7 +34,7 @@ curl -f http://127.0.0.1:8789/healthz
 curl -i http://127.0.0.1:8789/mcp
 ```
 
-预期分别为 HTTP 200 和未携带 Bearer 时的 401。健康检查只反映服务进程状态。将 HTTPS 反向代理指向主机回环端口，保留 Host、Authorization 和 MCP 请求头，关闭响应缓冲，读取超时建议 120 秒。仅开放 /mcp 和 /.well-known/oauth-protected-resource/mcp。Agent 配置使用 QQ_MCP_RESOURCE 的完整地址，先调用 qzone_post_preview。服务使用无状态 Streamable HTTP，支持 POST，不提供独立 GET 事件流。
+预期分别为 HTTP 200 和未携带 Bearer 时的 401。健康检查只反映服务进程状态。将 HTTPS 反向代理指向主机回环端口，保留 Host、Authorization 和 MCP 请求头，关闭响应缓冲，读取超时建议 120 秒。开放 /mcp 和 /.well-known/oauth-protected-resource/mcp。若启用手机确认，还要将 /approve/ 下的 GET 和 POST 转发到同一服务，保留 Origin，禁用缓存和请求正文日志。Agent 配置使用 QQ_MCP_RESOURCE 的完整地址，先调用 qzone_post_preview。服务使用无状态 Streamable HTTP，支持 POST，不提供独立 GET 事件流。
 
 ## 3. 在无桌面的主机上登录
 
@@ -54,7 +54,29 @@ docker compose up -d
 
 仅当命令在浏览器重启后返回 ready 才表示账号匹配。已有有效登录时可跳过二维码。若页面结构变化、二维码过期或需要额外验证，请停止发布并检查登录状态。各账号各用独立部署和卷，避免复制 Mac 的 Chrome 配置。删除卷会同时删除会话、授权和防重回执。保护主机及其备份，使用可信镜像和独立容器运行环境。
 
-## 4. 确认一次真实文字发布
+## 4. 选择单次授权方式
+
+两种模式都要求先由用户选择可见范围。每次修改正文、任务号或可见范围都要重新确认。不要让 Agent 拥有 Docker 或管理员终端的操作权限。
+
+### 手机浏览器确认
+
+只在自有、可信的独立 HTTPS 域名上启用。首次部署时在私人终端生成独立的 32 字节随机密钥。不要复用 OAuth 令牌、QQ 密码或 OpenAI 密钥。下面的命令会在终端显示一次密钥，请避开录屏和日志。
+
+```sh
+node -e 'const c=require("node:crypto"), s=c.randomBytes(32).toString("hex"); console.log("保存到手机密码管理器",s); console.log("QQ_MCP_APPROVAL_SHA256="+c.createHash("sha256").update(s).digest("hex"))'
+```
+
+1. 将第一行的 64 位小写十六进制密钥存入手机密码管理器。仅把第二行的散列配置写入 .env，设置 QZONE_ALLOW_PUBLISH=1 后运行 `docker compose up -d`。密钥丢失时重新生成并更新散列。
+2. 让 Agent 用下文示例调用 qzone_post。收到 confirmation_required 时打开 approvalUrl，先核对浏览器地址栏的 HTTPS 域名与部署地址完全一致。不要把密钥或表单内容发到对话。
+3. 输入独立密钥，核对账号尾号、完整正文和任务号。页面不预选可见范围。主动选中与申请一致的权限，再点「仅授权这一次」。如需更改，先拒绝原申请，再让 Agent 提交新申请。
+4. 返回对话，要求 Agent 原样继续一次。授权页本身不会发说说，只有第二次 MCP 调用会尝试发布。收到 published 后停止。遇到 unknown 先人工核实，禁止换任务号重发。
+
+同一进程最多保留 32 条申请，有效期从申请开始计算 10 分钟，过期、重启或重新部署后需重新申请。请只运行单个实例。开启后该远程入口不再接受 approve-post 文件授权。不要和原有个人隧道共用浏览器卷。反向代理建议对确认路径限制请求频率。
+
+### 终端确认
+
+留空 QQ_MCP_APPROVAL_SHA256 使用默认终端方式。
+
 
 先让用户在可信终端核对账号、完整正文、唯一任务号和可见范围。下面是示例，12345 必须换成绑定账号。可选 private、friends、public，缺省拒绝。不要把管理员命令执行权限交给远程 Agent。
 
@@ -64,7 +86,9 @@ docker compose exec -T qq-mcp node server.js approve-post <<'JSON'
 JSON
 ```
 
-在 10 分钟内让 Agent 调用 qzone_post，参数如下。
+### 远程工具参数示例
+
+在授权期内让 Agent 调用 qzone_post，参数如下。
 
 ```json
 {"text":"示例文字","taskId":"demo-001","visibility":"private","publish":true}

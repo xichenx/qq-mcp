@@ -43,7 +43,7 @@ export function registerQzone(server: McpServer, scheduled: boolean, privateHost
     : { visibility: range.default('public') }
   function contentTool<T extends Task>(name: Tool, handler: (args: T) => Promise<Result>) {
     return wrap<T>(async args => {
-      if (privateHost && login.pending) return { status: 'waiting_for_scan' }
+      if (privateHost && login.pending) return login.status()
       if (!scheduled) return handler(args)
       const input = await scheduledInput(name, args)
       if ('status' in input) return input

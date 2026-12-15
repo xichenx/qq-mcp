@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomBytes, createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string) => {
-    const listener = remoteApp({ ...env, QZONE_ALLOW_PUBLISH: enabled }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '') => {
+    const listener = remoteApp({ ...env, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -69,4 +70,44 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.equal(readResult(await call()).status, 'published')
   assert.equal(readResult(await call()).status, 'confirmation_required')
   assert.equal(sends, 1)
+  const secret = randomBytes(32).toString('hex')
+  const digest = createHash('sha256').update(secret).digest('hex')
+  const mobileUrl = await start('1', digest)
+  const phone = await client(mobileUrl)
+  const submit = async (extra = {}) => readResult(await phone.callTool({
+    name: 'qzone_post', arguments: { ...args, publish: true, ...extra }
+  }))
+  await allowPost({ ...args, account: env.QZONE_ACCOUNT })
+  const review = await submit()
+  assert.equal(review.status, 'confirmation_required')
+  assert.equal((await submit()).approvalUrl, review.approvalUrl)
+  assert.equal((await submit({ visibility: 'public' })).status, 'approval_conflict')
+  const link = new URL(String(review.approvalUrl))
+  assert.equal(link.origin, 'https://qq.example')
+  const path = new URL(link.pathname, mobileUrl)
+  assert.equal((await fetch(new URL(link.pathname, url))).status, 404)
+  const page = await fetch(path)
+  assert.equal(page.headers.get('cache-control'), 'no-store')
+  assert.ok(!(await page.text()).includes('12345'))
+  const post = (fields: Record<string, string>, origin = link.origin) => fetch(path, {
+    method: 'POST', headers: { origin }, body: new URLSearchParams(fields)
+  })
+  assert.equal((await post({ secret }, 'https://other.example')).status, 403)
+  assert.equal((await post({ secret: randomBytes(32).toString('hex') })).status, 403)
+  assert.equal((await post({ action: 'allow', choice: 'private' })).status, 403)
+  const form = await (await post({ secret })).text()
+  assert.match(form, /仅自己可见/)
+  assert.ok(!form.includes(secret) && !form.includes('checked'))
+  const nonce = form.match(/name="nonce" value="([^"]+)"/)?.[1]
+  assert.ok(nonce)
+  assert.equal((await post({ nonce, action: 'allow', choice: 'public' })).status, 400)
+  assert.equal((await submit()).status, 'confirmation_required')
+  const approve = { nonce, action: 'allow', choice: 'private' }
+  assert.equal((await post(approve)).status, 200)
+  assert.equal((await post(approve)).status, 410)
+  assert.equal(sends, 1)
+  assert.equal((await submit({ text: 'changed' })).status, 'approval_conflict')
+  assert.equal((await submit()).status, 'published')
+  assert.equal(sends, 2)
+  assert.equal((await submit()).status, 'confirmation_required')
 })

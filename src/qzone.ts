@@ -121,8 +121,8 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
   }
 }
 
-export async function withSession(run: SessionHandler, prepareEntry: Prepare = prepare) {
-  const browser = await openBrowser(process.env.QZONE_HEADLESS !== '0')
+export async function withSession(run: SessionHandler, prepareEntry: Prepare = prepare, headless = process.env.QZONE_HEADLESS !== '0') {
+  const browser = await openBrowser(headless)
   try {
     const page = await freshPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 20000 })

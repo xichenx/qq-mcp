@@ -1,8 +1,8 @@
-import { scan } from './scan.js'
+import { ensureLogin } from './scan.js'
 
 if (!/^\d+$/.test(process.env.QZONE_ACCOUNT ?? '')) throw Error('Set QZONE_ACCOUNT before login')
 if (process.stdout.isTTY) throw Error('Redirect stdout to a private PNG file')
-const result = await scan(async page => {
+const result = await ensureLogin(() => {}, async page => {
   const frame = page.frameLocator('#login_frame')
   const qr = frame.locator('#qrlogin_img, #qrlogin img').first()
   await qr.waitFor({ state: 'visible', timeout: 20000 })

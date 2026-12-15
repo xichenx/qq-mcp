@@ -15,6 +15,7 @@ services:
       QZONE_ACCOUNT: ${QZONE_ACCOUNT:?QQ account required}
       QZONE_ALLOW_PUBLISH: ${QZONE_ALLOW_PUBLISH:-0}
       QZONE_ALLOWED_ORIGIN: ${QZONE_ALLOWED_ORIGIN:-}
+      QQ_MCP_APPROVAL_SHA256: ${QQ_MCP_APPROVAL_SHA256:-}
     volumes:
       - profile:/home/node/.qq-mcp
     healthcheck:

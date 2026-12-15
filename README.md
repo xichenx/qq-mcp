@@ -4,14 +4,14 @@
 
 ### NAS / Docker 自托管
 
-希望 Mac 关机后继续从手机调用，可在常在线主机部署 [单账号远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后仍需管理员逐次确认。
+希望 Mac 关机后继续从手机调用，可在常在线主机部署 [单账号远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
 
 ### 个人插件快速使用
 
 运行 `node server.js private`（先执行 `npm ci`），或将此命令接入仅本人可访问的私有 MCP 隧道。在 ChatGPT 网页端添加后，同账号手机可从「自定义 → 插件 → 已安装」试用。不同账号及宿主的平台支持可能不同。
 
-1. 调用 `qzone_login`，用手机 QQ 扫电脑上的官方二维码，保持窗口打开。已有登录态时可能直接跳过扫码。
-2. 调用 `qzone_login_status` 检查这次扫码结果，再用 `qzone_status` 核对实际登录、账号尾号和发布开关。
+1. 已登录时可直接使用工具。需要登录时调用 `qzone_login`，服务先在后台检查原有会话。
+2. 用 `qzone_login_status` 查询进度。`checking_session` 时等待，`ready` 时可直接使用，只有 `waiting_for_scan` 才需用手机 QQ 扫电脑上的官方二维码。用 `qzone_status` 核对当前登录、账号尾号和发布开关。
 3. 先调用 `qzone_post_preview` 核对正文和可见范围。真实发送使用 `qzone_post`，需要显式启用发布并确认权限。定时执行使用独立入口。
 
 私有模式包含下面的普通工具和三个附加工具。有关部署、权限和登录失败处理，参阅[跨平台接入指南](docs/agent-integration.md)。
