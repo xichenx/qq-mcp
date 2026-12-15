@@ -1,0 +1,26 @@
+services:
+  qq-mcp:
+    build: .
+    init: true
+    restart: unless-stopped
+    shm_size: 512mb
+    ports:
+      - "127.0.0.1:${QQ_MCP_PORT:-8789}:8789"
+    environment:
+      QQ_MCP_RESOURCE: ${QQ_MCP_RESOURCE:?HTTPS MCP URL required}
+      QQ_MCP_ISSUER: ${QQ_MCP_ISSUER:?OAuth issuer required}
+      QQ_MCP_JWKS: ${QQ_MCP_JWKS:?JWKS URL required}
+      QQ_MCP_SUBJECT: ${QQ_MCP_SUBJECT:?OAuth subject required}
+      QQ_MCP_CLIENT_ID: ${QQ_MCP_CLIENT_ID:?OAuth client required}
+      QZONE_ACCOUNT: ${QZONE_ACCOUNT:?QQ account required}
+      QZONE_ALLOW_PUBLISH: ${QZONE_ALLOW_PUBLISH:-0}
+      QZONE_ALLOWED_ORIGIN: ${QZONE_ALLOWED_ORIGIN:-}
+    volumes:
+      - profile:/home/node/.qq-mcp
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/healthz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  profile:

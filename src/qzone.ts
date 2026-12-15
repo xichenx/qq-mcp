@@ -8,10 +8,16 @@ import { join } from 'node:path'
 export const home = join(homedir(), '.qq-mcp')
 export const landing = 'https://qzone.qq.com/'
 
+export function browserLocation() {
+  return process.env.QZONE_BROWSER_PATH ? { executablePath: process.env.QZONE_BROWSER_PATH }
+    : { channel: process.env.QZONE_BROWSER || 'chrome' }
+}
+
 export async function openBrowser(headless: boolean) {
   await mkdir(home, { recursive: true, mode: 0o700 })
   return chromium.launchPersistentContext(join(home, 'chrome'), {
-    channel: process.env.QZONE_BROWSER || 'chrome', headless, timeout: 15000,
+    ...browserLocation(),
+    headless, timeout: 15000,
     args: ['--restore-last-session']
   })
 }

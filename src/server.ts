@@ -9,6 +9,13 @@ switch (process.argv[2] ?? 'stdio') {
     console.log(await allowPost(JSON.parse(readFileSync(0, 'utf8'))))
     break
   }
+  case 'remote': {
+    const { remoteApp } = await import('./remote.js')
+    const host = process.env.QQ_MCP_BIND || '127.0.0.1'
+    remoteApp(process.env).listen(Number(process.env.PORT || 8789), host)
+    break
+  }
+  case 'login-headless': await import('./login-headless.js'); break
   case 'private': await import('./private.js'); break
   case 'scheduled':
     await createServer({ scheduled: true }).connect(new StdioServerTransport())
@@ -26,5 +33,5 @@ switch (process.argv[2] ?? 'stdio') {
     listener.on('listening', () => console.error('QQ MCP http://127.0.0.1:' + portOf(listener) + '/mcp'))
     break
   }
-  default: throw Error('Usage: qq-mcp [stdio|private|approve-post|scheduled|http|scheduled-http|login|check]')
+  default: throw Error('Usage: qq-mcp [stdio|private|remote|login-headless|approve-post|scheduled|http|scheduled-http|login|check]')
 }

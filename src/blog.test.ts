@@ -1,3 +1,4 @@
+import { browserLocation } from './qzone.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -9,7 +10,7 @@ const fields = ['属于我们的新年', '大家齐齐开心过新年', '新的�
   <textarea id="TemplateBlog_Text${3 + i*3}_textarea"></textarea>`).join('')
 
 test('offline blog editors preserve drafts, check privacy and submit once', async t => {
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch(browserLocation())
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.route('**/*', route => route.fulfill({

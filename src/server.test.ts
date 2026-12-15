@@ -1,3 +1,4 @@
+import { browserLocation } from './qzone.js'
 import { readResult, type SessionHandler } from './contracts.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -49,7 +50,7 @@ test('account guard, concurrent delivery, lost acknowledgment', async t => {
 })
 
 test('offline Chrome composer, multiline and draft protection', async t => {
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch(browserLocation())
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.setContent(`<div id="QM_Mood_Poster_Inner">

@@ -26,9 +26,9 @@ export async function allowPost(input: unknown) {
   return { expires, suffix: data.account.slice(-4), visibility: data.visibility }
 }
 
-export async function takePostConsent(args: Task) {
+export async function takePostConsent(args: Task, account = process.env.QZONE_ACCOUNT) {
   if (args.video || args.photos || args.scheduleId) return false
-  const parsed = schema.safeParse({ account: process.env.QZONE_ACCOUNT, taskId: args.taskId,
+  const parsed = schema.safeParse({ account, taskId: args.taskId,
     text: args.text, visibility: args.visibility })
   if (!parsed.success) return false
   const key = digest(parsed.data)

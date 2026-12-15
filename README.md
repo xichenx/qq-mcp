@@ -2,6 +2,10 @@
 
 面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
 
+### NAS / Docker 自托管
+
+希望 Mac 关机后继续从手机调用，可在常在线主机部署 [单账号远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后仍需管理员逐次确认。
+
 ### 个人插件快速使用
 
 运行 `node server.js private`（先执行 `npm ci`），或将此命令接入仅本人可访问的私有 MCP 隧道。在 ChatGPT 网页端添加后，同账号手机可从「自定义 → 插件 → 已安装」试用。不同账号及宿主的平台支持可能不同。

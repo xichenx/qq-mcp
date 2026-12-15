@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js'
 import { InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js'
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { createPreviewServer } from './preview-module.js'
 
 function https(value: string | undefined) {
@@ -25,12 +26,24 @@ export function oauthConfig(env: NodeJS.ProcessEnv) {
 // Resource server only. Login, consent and token issuance belong to the configured provider.
 export function previewApp(config: ReturnType<typeof oauthConfig>,
   keys: JWTVerifyGetKey = createRemoteJWKSet(config.jwks)) {
-  const app = createMcpExpressApp()
+  return protectedApp(config, keys, { scopes: ['qzone.preview'], create: createPreviewServer })
+}
+
+interface Policy {
+  scopes: string[]
+  subject?: string
+  clientId?: string
+  create: (scopes: string[]) => McpServer
+}
+
+export function protectedApp(config: ReturnType<typeof oauthConfig>, keys: JWTVerifyGetKey, policy: Policy) {
+  const app = createMcpExpressApp({ allowedHosts: ['localhost', '127.0.0.1', '[::1]', config.resource.hostname] })
+  app.get('/healthz', (_, res) => { res.json({ status: 'ok' }) })
   const { resource, issuer } = config
-  const scope = 'qzone.preview'
+  const [scope] = policy.scopes
   const metadata = new URL('/.well-known/oauth-protected-resource/mcp', resource)
   app.get(metadata.pathname, (_, res) => {
-    res.json({ resource: resource.href, authorization_servers: [issuer], scopes_supported: [scope] })
+    res.json({ resource: resource.href, authorization_servers: [issuer], scopes_supported: policy.scopes })
   })
   app.use('/mcp', requireBearerAuth({
     requiredScopes: [scope], resourceMetadataUrl: metadata.href, expectedResource: resource,
@@ -43,6 +56,8 @@ export function previewApp(config: ReturnType<typeof oauthConfig>,
           })
           if (!payload.sub || typeof payload.client_id !== 'string' || !payload.client_id ||
               typeof payload.scope !== 'string') throw Error()
+          if ((policy.subject && payload.sub !== policy.subject) ||
+              (policy.clientId && payload.client_id !== policy.clientId)) throw Error()
           return { token, clientId: payload.client_id, resource, expiresAt: payload.exp,
             scopes: payload.scope.split(' ') }
         } catch {
@@ -55,7 +70,7 @@ export function previewApp(config: ReturnType<typeof oauthConfig>,
     if (req.headers.origin && req.headers.origin !== process.env.QZONE_ALLOWED_ORIGIN) {
       return res.status(403).end()
     }
-    const server = createPreviewServer()
+    const server = policy.create(req.auth!.scopes)
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
     res.once('close', () => { void server.close().catch(() => {}) })
     await server.connect(transport)

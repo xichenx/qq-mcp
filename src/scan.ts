@@ -16,12 +16,13 @@ export async function loadOwner() {
   }
 }
 
-async function scan(): Promise<Result> {
-  const browser = await openBrowser(false)
+export async function scan(showLogin?: (page: import('playwright-core').Page) => Promise<void>): Promise<Result> {
+  const browser = await openBrowser(!!showLogin)
   let id: string | undefined
   try {
     const page = await freshPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    if (showLogin && !account(page)) await showLogin(page)
     const deadline = Date.now() + 300000
     while (!id && Date.now() < deadline) {
       if (!browser.pages().length) return { status: 'cancelled' }

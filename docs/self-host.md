@@ -1,0 +1,75 @@
+# 在 NAS 或服务器上自托管 qq-mcp
+
+这是一套单账号方案。手机上的 Agent 通过 HTTPS 调用常在线主机上的 MCP 服务，主机负责运行 Chromium 和保存 QQ 会话。Mac 可以关机。用户仍需要另一块屏幕显示二维码，发布时需要受信任的管理员终端确认。没有已配置的 OAuth 服务时，请继续使用原来的个人隧道。
+
+## 1. 配置
+
+在 Docker 主机的项目目录中运行以下命令。独立安装的 Compose 可将下文的 `docker compose` 换成 `docker-compose`。
+
+```sh
+umask 077
+cp -n .env.example .env
+```
+
+编辑 .env，配置以下值。不要提交 .env，也不要用 OpenAI 隧道密钥、QQ Cookie 或密码填充这些字段。
+
+| 字段 | 内容 |
+| --- | --- |
+| QQ_MCP_RESOURCE | 对外 HTTPS 地址，路径固定为 /mcp，也是 JWT 的 aud |
+| QQ_MCP_ISSUER、QQ_MCP_JWKS | 外部 OAuth 服务的签发方及验签公钥集 HTTPS 地址，iss 须精确匹配，包括尾部斜杠 |
+| QQ_MCP_SUBJECT、QQ_MCP_CLIENT_ID | 允许使用的唯一用户 sub 和客户端 client_id，由 OAuth 服务分配 |
+| QZONE_ACCOUNT | 预先绑定的 QQ 号，字符串格式，账号不符禁止发布 |
+| QZONE_ALLOW_PUBLISH | 默认 0，仅预览。改为 1 后重新运行 docker compose up -d |
+| QQ_MCP_PORT | 主机回环端口，默认 8789 |
+| QZONE_ALLOWED_ORIGIN | 可选。客户端发送 Origin 时必须精确匹配，留空拒绝带 Origin 的请求 |
+
+外部服务负责用户登录、授权和签发 OAuth 访问令牌。需签发 RS256 或 ES256、typ 为 at+jwt 的 JWT，包含 exp、iss、aud、sub、client_id 及空格分隔的 scope。所有调用需要 qzone.preview。只有再授予 qzone.publish 且打开发布开关才会看到 qzone_status 和 qzone_post。不能用 ID Token 或普通 API Key 替代。OAuth 身份与 QQ 登录是两件事。
+
+## 2. 构建与接入
+
+```sh
+docker compose up -d --build
+docker compose ps
+curl -f http://127.0.0.1:8789/healthz
+curl -i http://127.0.0.1:8789/mcp
+```
+
+预期分别为 HTTP 200 和未携带 Bearer 时的 401。健康检查只反映服务进程状态。将 HTTPS 反向代理指向主机回环端口，保留 Host、Authorization 和 MCP 请求头，关闭响应缓冲，读取超时建议 120 秒。仅开放 /mcp 和 /.well-known/oauth-protected-resource/mcp。Agent 配置使用 QQ_MCP_RESOURCE 的完整地址，先调用 qzone_post_preview。服务使用无状态 Streamable HTTP，支持 POST，不提供独立 GET 事件流。
+
+## 3. 在无桌面的主机上登录
+
+请在可信终端运行，避免在自动记录标准输出的任务里执行。确认没有发布正在进行后再停止服务。登录进程与服务共用命名卷，不能同时占用浏览器。用第二个终端打开下方临时文件供手机 QQ 扫码。远程主机可通过 SSH 在本地重定向标准输出。不要把二维码发到聊天、日志或公网。
+
+```sh
+docker compose stop qq-mcp
+(
+  umask 077
+  qrdir=$(mktemp -d) || exit 1
+  trap 'rm -f "$qrdir/login.png"; rmdir "$qrdir"' EXIT
+  echo "等待扫码提示后打开 $qrdir/login.png"
+  docker compose run --rm -T --no-deps qq-mcp node server.js login-headless > "$qrdir/login.png"
+)
+docker compose up -d
+```
+
+仅当命令在浏览器重启后返回 ready 才表示账号匹配。已有有效登录时可跳过二维码。若页面结构变化、二维码过期或需要额外验证，请停止发布并检查登录状态。各账号各用独立部署和卷，避免复制 Mac 的 Chrome 配置。删除卷会同时删除会话、授权和防重回执。保护主机及其备份，使用可信镜像和独立容器运行环境。
+
+## 4. 确认一次真实文字发布
+
+先让用户在可信终端核对账号、完整正文、唯一任务号和可见范围。下面是示例，12345 必须换成绑定账号。可选 private、friends、public，缺省拒绝。不要把管理员命令执行权限交给远程 Agent。
+
+```sh
+docker compose exec -T qq-mcp node server.js approve-post <<'JSON'
+{"account":"12345","text":"示例文字","taskId":"demo-001","visibility":"private"}
+JSON
+```
+
+在 10 分钟内让 Agent 调用 qzone_post，参数如下。
+
+```json
+{"text":"示例文字","taskId":"demo-001","visibility":"private","publish":true}
+```
+
+不传 publish 时只预览。授权一次性消费，参数修改需重新确认。busy 等待前一任务结束，confirmation_required 先核对授权，unknown 先人工查空间，禁止换 ID 重发。即使重新确认，同一账号的同一任务号也不会再次点击发表。
+
+本入口没有远程文件读取、手帐、日志、跨用户共享和定时授权工具。原有本地定时入口依旧需要独立授权。本镜像没有内置 OAuth 签发方、HTTPS 网关、调度器或隧道客户端。
