@@ -12,7 +12,7 @@ import { profiles, expectedAccount, profileName, type Profiles } from './profile
 import { timedPosts, type Exclusive } from './timed-posts.js'
 import { schedulePage } from './schedule-page.js'
 import { recentInput, readRecent, recentDescription } from './recent.js'
-import { wrap } from './tools.js'
+import { registerAlbums, wrap } from './tools.js'
 
 const preview = 'qzone.preview'
 const read = 'qzone.read'
@@ -40,7 +40,6 @@ function accountLock(accounts: Profiles): Exclusive {
 
 function ownerTools(accounts: Profiles, send: typeof publish, reviews: Map<string, ReturnType<typeof mobileApproval>>, exclusive: Exclusive): QQModule {
   return { name: 'qzone.owner', register(server) {
-    accounts.register(server)
     server.registerTool('qzone_status', {
       description: '检查绑定账号的登录状态和发布开关。',
       inputSchema: accounts.fields, annotations: { readOnlyHint: true }
@@ -91,26 +90,43 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
     exclusive, send) : undefined
   const portal = jobs && digest ? schedulePage(config.resource, digest, accounts, jobs) : undefined
   const reading = env.QZONE_ALLOW_READ_POSTS === '1'
+  const albums = env.QZONE_ALLOW_ALBUMS === '1'
+  const createAlbum = albums && env.QZONE_ALLOW_ALBUM_CREATE === '1'
+  const albumReviews = new Map<string, ReturnType<typeof mobileApproval>>()
+  if (createAlbum) {
+    if (!digest) throw Error('Album creation requires mobile approval')
+    for (const key of accounts.names) accounts.run(key, () => {
+      albumReviews.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key, 'album'))
+    })
+  }
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
-    subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : [])],
+    subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : []),
+      ...(albums ? ['qzone.albums'] : []), ...(createAlbum ? ['qzone.albums.create'] : [])],
     create: scopes => {
       const modules = [postPreview]
-      if (enabled && scopes.includes(write)) {
+      const canPost = enabled && scopes.includes(write)
+      const canRead = reading && scopes.includes(read)
+      const canBrowse = albums && scopes.includes('qzone.albums')
+      if (canPost || canRead || canBrowse) modules.push({ name: 'qzone.accounts', register: accounts.register })
+      if (canPost) {
         modules.push(owner)
         if (portal && scopes.includes(schedule)) modules.push(portal.tools)
       }
-      if (reading && scopes.includes(read)) modules.push({ name: 'qzone.read', register(server) {
-        if (!modules.includes(owner)) accounts.register(server)
+      if (canRead) modules.push({ name: 'qzone.read', register(server) {
         server.registerTool('qzone_recent_posts', {
           description: recentDescription, inputSchema: recentInput.extend(accounts.fields),
           annotations: { readOnlyHint: true, openWorldHint: true }
         }, wrap(async ({ profile, ...input }: z.infer<typeof recentInput> & { profile?: string }) =>
           exclusive(profile, account => readRecent(input, account))))
       } })
+      if (canBrowse) modules.push({ name: 'qzone.albums', register(server) {
+        registerAlbums(server, accounts, exclusive, createAlbum && scopes.includes('qzone.albums.create'), albumReviews)
+      } })
       return compose(modules)
     }
   })
   for (const review of reviews.values()) review.mount(app)
+  for (const review of albumReviews.values()) review.mount(app)
   portal?.mount(app)
   return Object.assign(app, { jobs })
 }

@@ -24,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0') => {
-    const listener = remoteApp({ ...env, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0', albums = '0') => {
+    const listener = remoteApp({ ...env, QZONE_ALLOW_ALBUMS: albums, QZONE_ALLOW_ALBUM_CREATE: albums, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -88,6 +88,27 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.equal(sends, 1)
   const secret = randomBytes(32).toString('hex')
   const digest = createHash('sha256').update(secret).digest('hex')
+  const albumUrl = await start('0', digest, '{"work":"98765"}', '0', '1', '1')
+  const albumReader = await client(albumUrl, { scope: 'qzone.preview qzone.albums' })
+  assert.deepEqual((await albumReader.listTools()).tools.map(t => t.name).sort(),
+    ['qzone_accounts', 'qzone_album_list', 'qzone_album_photos', 'qzone_post_preview'])
+  assert.ok(!(await (await client(albumUrl, readScopes)).listTools()).tools.some(t => t.name.startsWith('qzone_album')))
+  const manager = await client(albumUrl, { scope: 'qzone.preview qzone.albums qzone.albums.create qzone.read' })
+  const createAlbum = async (extra = {}) => readResult(await manager.callTool({ name: 'qzone_album_create', arguments: {
+    profile: 'work', name: '旅行', visibility: 'private', taskId: 'one', ...extra
+  } }))
+  assert.equal((await createAlbum()).status, 'preview')
+  const pending = await createAlbum({ create: true })
+  assert.equal(pending.status, 'confirmation_required')
+  assert.equal((await createAlbum({ create: true, name: '其他' })).status, 'approval_conflict')
+  assert.equal((await createAlbum({ create: true, visibility: 'public' })).status, 'approval_conflict')
+  const albumPath = new URL(String(pending.approvalUrl)).pathname
+  assert.match(albumPath, /^\/approve-album\/work\//)
+  const reviewAlbum = await fetch(new URL(albumPath, albumUrl), {
+    method: 'POST', headers: { origin: 'https://qq.example' }, body: new URLSearchParams({ secret })
+  })
+  assert.match(await reviewAlbum.text(), /核对新建相册名称.*旅行/s)
+
   const mobileUrl = await start('1', digest)
   const phone = await client(mobileUrl)
   const submit = async (extra = {}) => readResult(await phone.callTool({
