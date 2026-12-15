@@ -1,3 +1,4 @@
+import { expectedAccount } from './profiles.js'
 import type { Task, Result, SessionHandler } from './contracts.js'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { home, withSession } from './qzone.js'
 
 export async function publish({ text, taskId, ...settings }: Task, {
-  root = home, session = withSession, expected = process.env.QZONE_ACCOUNT
+  root = home, session = withSession, expected = expectedAccount()
 }: { root?: string; session?: (run: SessionHandler) => Promise<Result>; expected?: string } = {}) {
   if (!expected || !/^\d+$/.test(expected)) return { status: 'account_required' }
   const dir = join(root, 'receipts')

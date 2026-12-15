@@ -1,3 +1,4 @@
+import { expectedAccount } from './profiles.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -26,7 +27,7 @@ export async function allowPost(input: unknown) {
   return { expires, suffix: data.account.slice(-4), visibility: data.visibility }
 }
 
-export async function takePostConsent(args: Task, account = process.env.QZONE_ACCOUNT) {
+export async function takePostConsent(args: Task, account = expectedAccount()) {
   if (args.video || args.photos || args.scheduleId) return false
   const parsed = schema.safeParse({ account, taskId: args.taskId,
     text: args.text, visibility: args.visibility })

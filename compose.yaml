@@ -12,6 +12,7 @@ services:
       QQ_MCP_JWKS: ${QQ_MCP_JWKS:?JWKS URL required}
       QQ_MCP_SUBJECT: ${QQ_MCP_SUBJECT:?OAuth subject required}
       QQ_MCP_CLIENT_ID: ${QQ_MCP_CLIENT_ID:?OAuth client required}
+      QZONE_PROFILES: ${QZONE_PROFILES:-}
       QZONE_ACCOUNT: ${QZONE_ACCOUNT:?QQ account required}
       QZONE_ALLOW_PUBLISH: ${QZONE_ALLOW_PUBLISH:-0}
       QZONE_ALLOWED_ORIGIN: ${QZONE_ALLOWED_ORIGIN:-}

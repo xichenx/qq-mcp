@@ -1,6 +1,6 @@
 # 在 NAS 或服务器上自托管 qq-mcp
 
-这是一套单账号方案。手机上的 Agent 通过 HTTPS 调用常在线主机上的 MCP 服务，主机负责运行 Chromium 和保存 QQ 会话。Mac 可以关机。用户仍需要另一块屏幕显示二维码，发布时可选择手机浏览器确认或受信任的管理员终端确认。没有已配置的 OAuth 服务时，请继续使用原来的个人隧道。
+这是单用户方案，可选[配置多个 QQ 账号](accounts.md)。手机上的 Agent 通过 HTTPS 调用常在线主机上的 MCP 服务，主机负责运行 Chromium 和保存 QQ 会话。Mac 可以关机。用户仍需要另一块屏幕显示二维码，发布时可选择手机浏览器确认或受信任的管理员终端确认。没有已配置的 OAuth 服务时，请继续使用原来的个人隧道。
 
 ## 1. 配置
 
@@ -18,6 +18,7 @@ cp -n .env.example .env
 | QQ_MCP_RESOURCE | 对外 HTTPS 地址，路径固定为 /mcp，也是 JWT 的 aud |
 | QQ_MCP_ISSUER、QQ_MCP_JWKS | 外部 OAuth 服务的签发方及验签公钥集 HTTPS 地址，iss 须精确匹配，包括尾部斜杠 |
 | QQ_MCP_SUBJECT、QQ_MCP_CLIENT_ID | 允许使用的唯一用户 sub 和客户端 client_id，由 OAuth 服务分配 |
+| QZONE_PROFILES | 可选，额外账号别名到 QQ 号的 JSON 映射 |
 | QZONE_ACCOUNT | 预先绑定的 QQ 号，字符串格式，账号不符禁止发布 |
 | QZONE_ALLOW_PUBLISH | 默认 0，仅预览。改为 1 后重新运行 docker compose up -d |
 | QQ_MCP_PORT | 主机回环端口，默认 8789 |
@@ -52,7 +53,7 @@ docker compose stop qq-mcp
 docker compose up -d
 ```
 
-仅当命令在浏览器重启后返回 ready 才表示账号匹配。已有有效登录时可跳过二维码。若页面结构变化、二维码过期或需要额外验证，请停止发布并检查登录状态。各账号各用独立部署和卷，避免复制 Mac 的 Chrome 配置。删除卷会同时删除会话、授权和防重回执。保护主机及其备份，使用可信镜像和独立容器运行环境。
+仅当命令在浏览器重启后返回 ready 才表示账号匹配。已有有效登录时可跳过二维码。若页面结构变化、二维码过期或需要额外验证，请停止发布并检查登录状态。不同用户各用独立部署和卷，避免复制 Mac 的 Chrome 配置。删除卷会同时删除会话、授权和防重回执。保护主机及其备份，使用可信镜像和独立容器运行环境。
 
 ## 4. 选择单次授权方式
 

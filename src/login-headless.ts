@@ -1,6 +1,7 @@
+import { expectedAccount } from './profiles.js'
 import { ensureLogin } from './scan.js'
 
-if (!/^\d+$/.test(process.env.QZONE_ACCOUNT ?? '')) throw Error('Set QZONE_ACCOUNT before login')
+if (!/^\d+$/.test(expectedAccount() ?? '')) throw Error('Set QZONE_ACCOUNT before login')
 if (process.stdout.isTTY) throw Error('Redirect stdout to a private PNG file')
 const result = await ensureLogin(() => {}, async page => {
   const frame = page.frameLocator('#login_frame')

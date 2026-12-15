@@ -9,8 +9,10 @@
 | 本地定时执行 | `node server.js scheduled` | 校验已有授权，详见 README |
 | 支持自定义请求头的宿主 | `node server.js http` | 回环 HTTP 和单独配置的 Bearer 密钥 |
 | 个人工作区联调 | `node dist/preview.js` | 标准 stdio，仅文字预览，不访问 QQ |
-| [单账号自托管](self-host.md) | `node server.js remote` | OAuth 身份绑定，默认只读预览，可开启逐次确认的文字发布 |
+| [个人自托管](self-host.md) | `node server.js remote` | OAuth 身份绑定，默认只读预览，可开启逐次确认的文字发布 |
 | 远程 Agent 联调 | `npm run preview-http` | Streamable HTTP，仅文字预览，验证外部 OAuth 服务签发的访问令牌 |
+
+参阅[多账号与会话复用](accounts.md)了解如何将工具调用限定到指定账号。
 
 ## 个人 ChatGPT 插件
 

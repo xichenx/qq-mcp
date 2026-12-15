@@ -15,14 +15,25 @@ switch (process.argv[2] ?? 'stdio') {
     remoteApp(process.env).listen(Number(process.env.PORT || 8789), host)
     break
   }
-  case 'login-headless': await import('./login-headless.js'); break
+  case 'login':
+  case 'login-headless':
+  case 'check': {
+    const { profiles } = await import('./profiles.js')
+    const { loadOwner } = await import('./scan.js')
+    await loadOwner()
+    const accounts = profiles(process.env, true)
+    await accounts.run(process.argv[3] ?? 'default', async () => {
+      if (process.argv[2] === 'login-headless') await import('./login-headless.js')
+      else if (process.argv[2] === 'login') await import('./login.js')
+      else await import('./check.js')
+    })
+    break
+  }
   case 'private': await import('./private.js'); break
   case 'scheduled':
     await createServer({ scheduled: true }).connect(new StdioServerTransport())
     break
   case 'stdio': await createServer().connect(new StdioServerTransport()); break
-  case 'login': await import('./login.js'); break
-  case 'check': await import('./check.js'); break
   case 'scheduled-http':
   case 'http': {
     const { listen, portOf } = await import('./http.js')

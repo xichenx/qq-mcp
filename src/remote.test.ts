@@ -24,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '') => {
-    const listener = remoteApp({ ...env, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '', aliases = '') => {
+    const listener = remoteApp({ ...env, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -110,4 +110,25 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.equal((await submit()).status, 'published')
   assert.equal(sends, 2)
   assert.equal((await submit()).status, 'confirmation_required')
+
+  const multiUrl = await start('1', digest, '{"work":"98765"}')
+  const multi = await client(multiUrl)
+  const invoke = (profile?: string) => multi.callTool({ name: 'qzone_post',
+    arguments: { ...args, profile, publish: true } })
+  assert.ok((await invoke()).isError)
+  assert.ok((await invoke('unknown')).isError)
+  const work = readResult(await invoke('work'))
+  const base = readResult(await invoke('default'))
+  assert.notEqual(work.approvalUrl, base.approvalUrl)
+  const workUrl = new URL(new URL(String(work.approvalUrl)).pathname, multiUrl)
+  const unlock = await fetch(workUrl, { method: 'POST', headers: { origin: link.origin },
+    body: new URLSearchParams({ secret }) })
+  const html = await unlock.text()
+  assert.match(html, /work.*8765/)
+  const proof = html.match(/name="nonce" value="([^"]+)"/)?.[1]
+  assert.ok(proof)
+  const wrongUrl = new URL(new URL(String(base.approvalUrl)).pathname, multiUrl)
+  assert.equal((await fetch(wrongUrl, { method: 'POST', headers: { origin: link.origin },
+    body: new URLSearchParams({ ...approve, nonce: proof }) })).status, 403)
+  assert.equal(sends, 2)
 })

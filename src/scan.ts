@@ -1,12 +1,13 @@
+import { expectedAccount, profileName } from './profiles.js'
 import { join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openBrowser, freshPage, landing, composer, account, withSession, home } from './qzone.js'
+import { openBrowser, sessionPage, landing, composer, account, withSession, home } from './qzone.js'
 import type { Result } from './contracts.js'
 
 const owner = join(home, 'private-account')
 export async function loadOwner() {
-  if (process.env.QZONE_ACCOUNT) return
+  if (expectedAccount()) return
   try {
     const id = await readFile(owner, 'utf8')
     if (!/^\d+$/.test(id)) throw Error('Invalid account binding')
@@ -17,7 +18,7 @@ export async function loadOwner() {
 }
 
 async function verifyOwner(id: string, bind: boolean) {
-  if (bind && !process.env.QZONE_ACCOUNT) {
+  if (bind && !expectedAccount()) {
     try {
       await writeFile(owner, id, { flag: 'wx', mode: 0o600 })
     } catch (e) {
@@ -25,8 +26,8 @@ async function verifyOwner(id: string, bind: boolean) {
     }
     await loadOwner()
   }
-  return { status: !process.env.QZONE_ACCOUNT ? 'account_required'
-    : process.env.QZONE_ACCOUNT === id ? 'ready' : 'account_mismatch', suffix: id.slice(-4) }
+  return { status: !expectedAccount() ? 'account_required'
+    : expectedAccount() === id ? 'ready' : 'account_mismatch', suffix: id.slice(-4) }
 }
 
 export function checkLogin(bind = false) {
@@ -45,7 +46,7 @@ async function scan(showLogin?: (page: import('playwright-core').Page) => Promis
   const browser = await openBrowser(!!showLogin)
   let id: string | undefined
   try {
-    const page = await freshPage(browser)
+    const page = await sessionPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 30000 })
     if (showLogin && !account(page)) await showLogin(page)
     const deadline = Date.now() + 300000
@@ -92,4 +93,9 @@ export function loginController(run: (onScan: () => void) => Promise<Result> = e
     }
   }
 }
-export const login = loginController()
+const controllers = new Map<string, ReturnType<typeof loginController>>()
+export function currentLogin() {
+  const key = profileName()
+  if (!controllers.has(key)) controllers.set(key, loginController())
+  return controllers.get(key)!
+}

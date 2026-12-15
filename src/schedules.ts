@@ -1,3 +1,4 @@
+import { expectedAccount } from './profiles.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Task, Result } from './contracts.js'
 import type { Tool } from './approval.js'
@@ -23,7 +24,7 @@ const record = z.object({
 
 function target(tool: Tool) {
   const mobile = tool === 'qzone_journal'
-  const value = mobile ? process.env.QZONE_ANDROID_SERIAL : process.env.QZONE_ACCOUNT
+  const value = mobile ? process.env.QZONE_ANDROID_SERIAL : expectedAccount()
   if (!value || (!mobile && !/^\d+$/.test(value))) return null
   return {
     hash: createHash('sha256').update(value).digest('hex'),
@@ -80,11 +81,11 @@ export async function scheduledInput<T extends Task>(tool: Tool, args: T): Promi
   }
 }
 
-export function registerSchedules(server: McpServer, wrap: typeof import('./tools.js').wrap) {
+export function registerSchedules(server: McpServer, wrap: typeof import('./tools.js').wrap, fields: z.ZodRawShape = {}) {
   server.registerTool('qzone_schedule_authorize', {
     description: '创建定时任务时先调用，用户确认后将返回的 scheduleId 交给调度器。修改可见范围时传原 scheduleId 重新确认。仅管理授权，不创建计时器。',
     inputSchema: {
-      tool: record.shape.tool, description: record.shape.description,
+      ...fields, tool: record.shape.tool, description: record.shape.description,
       visibility: visibility.optional(), scheduleId: id.optional()
     }
   }, wrap(async (args: Pick<z.infer<typeof record>, 'tool' | 'description'> & Pick<Task, 'visibility' | 'scheduleId'>) => {
@@ -114,7 +115,7 @@ export function registerSchedules(server: McpServer, wrap: typeof import('./tool
 
   server.registerTool('qzone_schedule_revoke', {
     description: '撤销指定定时任务授权。后续执行将被拦截。',
-    inputSchema: { scheduleId: id }
+    inputSchema: { ...fields, scheduleId: id }
   }, wrap(async ({ scheduleId }: { scheduleId: string }) => {
     const previous = await load(scheduleId)
     if (!previous) return denied

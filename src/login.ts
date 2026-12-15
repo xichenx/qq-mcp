@@ -1,5 +1,5 @@
 import type { Page } from 'playwright-core'
-import { openBrowser, freshPage, landing, composer, account } from './qzone.js'
+import { openBrowser, sessionPage, landing, composer, account } from './qzone.js'
 
 import { checkLogin } from './scan.js'
 
@@ -15,7 +15,7 @@ async function interactiveLogin() {
   const browser = await openBrowser(false)
   let verified = false
   try {
-    const page = await freshPage(browser)
+    const page = await sessionPage(browser)
     console.log('请扫码登录，若有自动登录选项可按需勾选。检测到个人空间发表框后会自动关闭并复查，请保持窗口打开。')
     // Chrome on macOS may remain running after the last window closes.
     const closed = new Promise<void>(resolve => {

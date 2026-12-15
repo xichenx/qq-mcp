@@ -2,7 +2,8 @@ import { range, type Task, type Result } from './contracts.js'
 import type { Tool } from './approval.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { registerSchedules, scheduledInput } from './schedules.js'
-import { login } from './scan.js'
+import { profiles, expectedAccount } from './profiles.js'
+import { currentLogin } from './scan.js'
 import { takePostConsent } from './consent.js'
 import { authorize } from './approval.js'
 import { compose } from './modules.js'
@@ -35,15 +36,26 @@ export function createServer({ scheduled = false } = {}) {
   return compose([{ name: 'qzone', register: server => registerQzone(server, scheduled) }])
 }
 
-export function registerQzone(server: McpServer, scheduled: boolean, privateHost = false) {
-  if (!scheduled) registerSchedules(server, wrap)
+export function registerQzone(server: McpServer, scheduled: boolean, privateHost = false, accounts = profiles()) {
+  accounts.register(server)
+  function selected<T>(fn: (args: T) => Promise<Result>) {
+    return wrap<T>(args => {
+      const { profile, ...rest } = args as T & { profile?: string }
+      return accounts.run(profile, async () => {
+        const result = await fn(rest as T)
+        return accounts.multiple ? { ...result, profile } : result
+      })
+    })
+  }
+  if (!scheduled) registerSchedules(server, selected, accounts.fields)
   const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
   const access: z.ZodRawShape = scheduled
     ? { scheduleId: z.string().uuid().optional(), visibility: range.optional() }
     : { visibility: range.default('public') }
   function contentTool<T extends Task>(name: Tool, handler: (args: T) => Promise<Result>) {
-    return wrap<T>(async args => {
-      if (privateHost && login.pending) return login.status()
+    const handle = name === 'qzone_journal' ? wrap<T> : selected<T>
+    return handle(async args => {
+      if (privateHost && currentLogin().pending) return currentLogin().status()
       if (!scheduled) return handler(args)
       const input = await scheduledInput(name, args)
       if ('status' in input) return input
@@ -54,16 +66,17 @@ export function registerQzone(server: McpServer, scheduled: boolean, privateHost
   }
   server.registerTool('qzone_status', {
     description: '打开 QQ 空间检查发表框及账号。返回账号尾号和发布开关。',
-    inputSchema: {}, annotations: { readOnlyHint: true }
-  }, wrap(async () => privateHost && login.pending ? login.status() : withSession(async ({ id }) => ({
-    status: !process.env.QZONE_ACCOUNT ? 'account_required'
-      : id === process.env.QZONE_ACCOUNT ? 'ready' : 'account_mismatch',
+    inputSchema: accounts.fields, annotations: { readOnlyHint: true }
+  }, selected(async () => privateHost && currentLogin().pending ? currentLogin().status() : withSession(async ({ id }) => ({
+    status: !expectedAccount() ? 'account_required'
+      : id === expectedAccount() ? 'ready' : 'account_mismatch',
     suffix: id.slice(-4), publishEnabled: enabled, formSupported: !!server.server.getClientCapabilities()?.elicitation?.form
   }))))
 
   server.registerTool('qzone_post', {
     description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。',
     inputSchema: {
+      ...accounts.fields,
       text: postText,
       taskId: z.string().trim().min(1).max(160).describe('任务名和计划时间，如 daily-20261214-0900'),
       ...access,
@@ -96,6 +109,7 @@ export function registerQzone(server: McpServer, scheduled: boolean, privateHost
   const line = z.string().trim().min(1).max(128).regex(/^[^\r\n]+$/)
   const body = z.string().trim().min(1).transform(value => value.replace(/\r\n?/g, '\n'))
   const blogFields = {
+    ...accounts.fields,
     taskId: z.string().trim().min(1).max(160),
     title: line,
     ...access,

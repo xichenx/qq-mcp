@@ -1,3 +1,4 @@
+import { expectedAccount, profileName } from './profiles.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Task, Visibility, Result } from './contracts.js'
 import { range } from './contracts.js'
@@ -14,7 +15,8 @@ export async function authorize<T extends Task>(
     return action(args)
   }
   const attachments = args.photos || (args.video ? [args.video] : [])
-  const summary = JSON.stringify({ title: args.title, text: args.text?.slice(0, 180), attachments, taskId: args.taskId })
+  const target = tool === 'qzone_journal' ? undefined : { profile: profileName(), suffix: expectedAccount()?.slice(-4) }
+  const summary = JSON.stringify({ target, title: args.title, text: args.text?.slice(0, 180), attachments, taskId: args.taskId })
   const choice = await chooseVisibility(server, names[tool] + '。请确认本次可见范围。建议值为' + scopes[args.visibility ?? 'public'] + '。\n' + summary)
   if (!('visibility' in choice)) return choice
   return { ...await action({ ...args, ...choice }), ...choice }

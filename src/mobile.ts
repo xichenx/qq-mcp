@@ -23,7 +23,8 @@ input[type=radio]{display:inline;width:auto;margin-right:.8rem}
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
-export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now) {
+export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default') {
+  const base = profile === 'default' ? '/approve' : '/approve/' + profile
   if (!/^[0-9a-f]{64}$/.test(digest)) throw Error('Invalid QQ_MCP_APPROVAL_SHA256')
   const pending = new Map<string, Request>()
   function prune() {
@@ -44,21 +45,21 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
       item = { id: randomUUID(), data, expires: now() + 600000 }
       pending.set(data.taskId, item)
     }
-    return { status: 'confirmation_required', approvalUrl: new URL('/approve/' + item.id, resource).href,
+    return { status: 'confirmation_required', approvalUrl: new URL(base + '/' + item.id, resource).href,
       expires: item.expires, message: '请在可信浏览器打开确认链接。不要在聊天中输入确认密钥。确认后原样重试一次。' }
   }
   function mount(app: Express) {
-    app.use('/approve', (_, res, next) => {
+    app.use(base, (_, res, next) => {
       res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" })
       next()
     })
-    app.get('/approve/:id', (_, res) => {
+    app.get(base + '/:id', (_, res) => {
       res.send(html(`<h1>查看发布申请</h1><p>请先核对网址。确认密钥仅在此处使用，请勿发给 Agent。</p>
         <form method="post"><label>确认密钥<input required type="password" name="secret" autocomplete="current-password"></label>
         <button>查看详情</button></form>`))
     })
-    app.post('/approve/:id', urlencoded({ extended: false, limit: '2kb', parameterLimit: 5 }), (req, res) => {
+    app.post(base + '/:id', urlencoded({ extended: false, limit: '2kb', parameterLimit: 5 }), (req, res) => {
       if (req.headers.origin !== resource.origin || !req.is('application/x-www-form-urlencoded')) {
         return res.sendStatus(403)
       }
@@ -72,7 +73,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
           return res.sendStatus(403)
         }
         item.nonce = randomUUID()
-        return res.send(html(`<h1>核对说说</h1><p>QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
+        return res.send(html(`<h1>核对说说</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
           <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
           <form method="post"><input type="hidden" name="nonce" value="${item.nonce}">
           <fieldset><legend>请选择可见范围</legend>${Object.entries(scopes).map(([key, name]) =>

@@ -2,10 +2,10 @@ import type { BrowserContext, Page } from 'playwright-core'
 import type { Options, Prepare, SessionHandler } from './contracts.js'
 import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { browserRoot } from './profiles.js'
 import { join } from 'node:path'
 
-export const home = join(homedir(), '.qq-mcp')
+export { home } from './profiles.js'
 export const landing = 'https://qzone.qq.com/'
 
 export function browserLocation() {
@@ -14,6 +14,7 @@ export function browserLocation() {
 }
 
 export async function openBrowser(headless: boolean) {
+  const home = browserRoot()
   await mkdir(home, { recursive: true, mode: 0o700 })
   return chromium.launchPersistentContext(join(home, 'chrome'), {
     ...browserLocation(),
@@ -22,10 +23,13 @@ export async function openBrowser(headless: boolean) {
   })
 }
 
-export async function freshPage(browser: BrowserContext) {
+export async function sessionPage(browser: BrowserContext, startUrl = landing) {
   const tabs = browser.pages()
-  const page = await browser.newPage()
-  await Promise.all(tabs.map(tab => tab.close().catch(() => {})))
+  // Preserve the restored tab's sessionStorage, but never trust stale content.
+  // Callers always navigate back through the official landing page.
+  const page = tabs.find(tab => account(tab)) ?? tabs.find(tab => tab.url().startsWith(startUrl))
+    ?? await browser.newPage()
+  await Promise.all(tabs.filter(tab => tab !== page).map(tab => tab.close().catch(() => {})))
   return page
 }
 
@@ -124,7 +128,7 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
 export async function withSession(run: SessionHandler, prepareEntry: Prepare = prepare, headless = process.env.QZONE_HEADLESS !== '0') {
   const browser = await openBrowser(headless)
   try {
-    const page = await freshPage(browser)
+    const page = await sessionPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 20000 })
     try {
       await page.locator(composer).last().waitFor({ state: 'visible', timeout: 12000 })

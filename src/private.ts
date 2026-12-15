@@ -2,23 +2,23 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { compose } from './modules.js'
 import { postPreview } from './preview-module.js'
 import { registerQzone } from './tools.js'
-
-import { loadOwner, login } from './scan.js'
-
+import { loadOwner, currentLogin } from './scan.js'
+import { profiles, profileName } from './profiles.js'
 await loadOwner()
+const accounts = profiles(process.env, true)
 const server = compose([
   { name: 'qzone.login', register(server) {
-    const report = (result: { status: string }) => ({ content: [{ type: 'text' as const, text: JSON.stringify(result) }] })
+    const report = (result: { status: string }) => ({ content: [{ type: 'text' as const, text: JSON.stringify(accounts.multiple ? { ...result, profile: profileName() } : result) }] })
     server.registerTool('qzone_login', {
       description: '用户明确要求登录时调用一次。先静默复用登录，仅在 waiting_for_scan 时提示扫描执行电脑的官方二维码。首次登录后绑定账号。不要索取密码、二维码或会话。随后用 qzone_login_status 查询。',
-      inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
-    }, async () => report(login.start()))
+      inputSchema: accounts.fields, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+    }, async ({ profile }) => accounts.run(profile, () => report(currentLogin().start())))
     server.registerTool('qzone_login_status', {
       description: '查询本次登录。checking_session 时无需扫码，waiting_for_scan 时才扫码，ready 表示会话和账号已验证。',
-      inputSchema: {}, annotations: { readOnlyHint: true, openWorldHint: false }
-    }, async () => report(login.status()))
+      inputSchema: accounts.fields, annotations: { readOnlyHint: true, openWorldHint: false }
+    }, async ({ profile }) => accounts.run(profile, () => report(currentLogin().status())))
   } },
   postPreview,
-  { name: 'qzone', register: server => registerQzone(server, false, true) }
+  { name: 'qzone', register: server => registerQzone(server, false, true, accounts) }
 ])
 await server.connect(new StdioServerTransport())
