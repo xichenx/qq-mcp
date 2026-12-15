@@ -12,6 +12,8 @@
 | [个人自托管](self-host.md) | `node server.js remote` | OAuth 身份绑定，默认只读预览，可开启逐次确认的文字发布 |
 | 远程 Agent 联调 | `npm run preview-http` | Streamable HTTP，仅文字预览，验证外部 OAuth 服务签发的访问令牌 |
 
+远程服务可选[内置定时任务管理](remote-schedules.md)，由用户在手机端确认后自动执行。
+
 参阅[多账号与会话复用](accounts.md)了解如何将工具调用限定到指定账号。
 
 ## 个人 ChatGPT 插件
@@ -25,7 +27,7 @@
 
 - qzone_login 首先返回 checking_session，后台检查专用 Chrome 的会话和绑定账号。仅检测到登录页时进入 waiting_for_scan，打开执行机窗口。用手机 QQ 扫码，五分钟内确认，不要提前关闭窗口。重复请求复用正在进行的检查或扫码。页面不向模型发送二维码、密码或登录凭据。
 - qzone_login_status 返回当前进程最近一次扫码结果。waiting_for_scan 表示正在等待，ready 表示浏览器重启复查通过。进程重启后使用 qzone_status 实时核对。超时或取消后可重新发起扫码。
-- 未配置 QZONE_ACCOUNT 时，首次重启复查成功后，个人模式将账号绑定到 ~/.qq-mcp/private-account。账号不符时禁止发表。不同 QQ 账号请使用不同系统用户。普通和定时入口仍需各自配置 QZONE_ACCOUNT。
+- 未配置 QZONE_ACCOUNT 时，首次重启复查成功后，个人模式将账号绑定到 ~/.qq-mcp/private-account。账号不符时禁止发表。同一用户的不同账号可使用独立的 profile。普通和定时入口仍需各自配置 QZONE_ACCOUNT。
 - 如需正式写入，在启动执行进程前配置 QZONE_ALLOW_PUBLISH=1。每次发布都要让用户确认权限。支持表单的客户端使用原生 MCP elicitation。客户端不支持表单时，个人模式仅为无附件文字说说提供本机单次授权。其他写入遇到不支持的表单仍停止。
 - 仅限执行机所有人在可信终端运行 `node server.js approve-post`，从标准输入提供自己核对过的 JSON 对象并结束输入。字段为 account（QQ 号字符串）、text、taskId、visibility（public、friends、private 三选一）。随后用完全相同的内容和任务 ID 调用 qzone_post，显式传 publish=true 和原可见范围。授权十分钟有效，尝试一次即消耗。登录失效须先恢复登录。不要将终端授权权限授予远程 Agent。
 - 个人模式不开放定时免确认执行。调度器接入和权限撤销见 README。预览成功不代表已发布。返回 unknown 时先在 QQ 空间人工核对，禁止换 ID 重发。

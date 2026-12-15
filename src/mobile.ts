@@ -6,20 +6,23 @@ import { scopes } from './approval.js'
 
 type Draft = z.infer<typeof draft>
 type Request = { id: string; data: Draft; expires: number; nonce?: string; approved?: boolean }
-const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const html = (body: string) => `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+export const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const html = (body: string, label = '单次授权') => `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QQ 空间 · 单次发布确认</title>
+<title>QQ 空间 · ${label}</title>
 <style>
 body{font:17px/1.6 system-ui;background:#f3f6fa;color:#15253c;margin:0}
 main{max-width:30rem;margin:5vh auto;padding:1.3rem;background:white;border-radius:18px}
 h1{font-size:1.45rem}small{color:#405673}p,pre{overflow-wrap:anywhere;white-space:pre-wrap}
 pre{background:#f3f6fa;padding:1rem;font:inherit;white-space:pre-wrap;border-radius:10px}
-label,button,input{display:block;padding:.7rem;font:inherit}
-button,input{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #b5c4d6}
+label,button,input,textarea,select{display:block;padding:.7rem;font:inherit}
+button,input,textarea,select{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #b5c4d6}
 button{background:#184db5;color:white;margin-top:1rem}button[value=deny]{background:white;color:#293a55}
 input[type=radio]{display:inline;width:auto;margin-right:.8rem}
-</style><main><small>QQ 空间 · 单次授权</small>${body}</main></html>`
+fieldset,article{border:1px solid #dbe3ee;border-radius:12px;margin:1rem 0;padding:.8rem;min-width:0}
+legend{font-weight:600}textarea{resize:vertical}select{background:white;color:#15253c}
+article button{margin-top:.5rem}strong{color:#17489c}a{color:#184db5}
+</style><main><small>QQ 空间 · ${label}</small>${body}</main></html>`
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
@@ -49,11 +52,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
       expires: item.expires, message: '请在可信浏览器打开确认链接。不要在聊天中输入确认密钥。确认后原样重试一次。' }
   }
   function mount(app: Express) {
-    app.use(base, (_, res, next) => {
-      res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
-        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" })
-      next()
-    })
+    protectPage(app, base)
     app.get(base + '/:id', (_, res) => {
       res.send(html(`<h1>查看发布申请</h1><p>请先核对网址。确认密钥仅在此处使用，请勿发给 Agent。</p>
         <form method="post"><label>确认密钥<input required type="password" name="secret" autocomplete="current-password"></label>
@@ -69,7 +68,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
       const { taskId, text, visibility } = item.data
       const { secret, nonce, action, choice } = req.body
       if (typeof secret === 'string') {
-        if (!/^[0-9a-f]{64}$/.test(secret) || !timingSafeEqual(createHash('sha256').update(secret).digest(), Buffer.from(digest, 'hex'))) {
+        if (!validSecret(secret, digest)) {
           return res.sendStatus(403)
         }
         item.nonce = randomUUID()
@@ -95,4 +94,17 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
     })
   }
   return { mount, request }
+}
+
+export function validSecret(secret: string, digest: string) {
+  return /^[0-9a-f]{64}$/.test(secret) &&
+    timingSafeEqual(createHash('sha256').update(secret).digest(), Buffer.from(digest, 'hex'))
+}
+
+export function protectPage(app: Express, base: string) {
+  app.use(base, (_, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" })
+    next()
+  })
 }

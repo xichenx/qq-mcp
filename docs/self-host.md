@@ -20,6 +20,7 @@ cp -n .env.example .env
 | QQ_MCP_SUBJECT、QQ_MCP_CLIENT_ID | 允许使用的唯一用户 sub 和客户端 client_id，由 OAuth 服务分配 |
 | QZONE_PROFILES | 可选，额外账号别名到 QQ 号的 JSON 映射 |
 | QZONE_ACCOUNT | 预先绑定的 QQ 号，字符串格式，账号不符禁止发布 |
+| QZONE_ENABLE_SCHEDULES | 默认 0，设置为 1 启用[手机定时发布](remote-schedules.md)，需发布开关及手机确认密钥 |
 | QZONE_ALLOW_PUBLISH | 默认 0，仅预览。改为 1 后重新运行 docker compose up -d |
 | QQ_MCP_PORT | 主机回环端口，默认 8789 |
 | QZONE_ALLOWED_ORIGIN | 可选。客户端发送 Origin 时必须精确匹配，留空拒绝带 Origin 的请求 |
@@ -97,4 +98,6 @@ JSON
 
 不传 publish 时只预览。授权一次性消费，参数修改需重新确认。busy 等待前一任务结束，confirmation_required 先核对授权，unknown 先人工查空间，禁止换 ID 重发。即使重新确认，同一账号的同一任务号也不会再次点击发表。
 
-本入口没有远程文件读取、手帐、日志、跨用户共享和定时授权工具。原有本地定时入口依旧需要独立授权。本镜像没有内置 OAuth 签发方、HTTPS 网关、调度器或隧道客户端。
+## 5. 定时发布
+
+按[手机定时任务管理](remote-schedules.md)启用内置调度器。原有本地定时入口依旧需要独立授权。本镜像没有内置 OAuth 签发方、HTTPS 网关或隧道客户端。

@@ -24,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '', aliases = '') => {
-    const listener = remoteApp({ ...env, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0') => {
+    const listener = remoteApp({ ...env, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -130,5 +130,45 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   const wrongUrl = new URL(new URL(String(base.approvalUrl)).pathname, multiUrl)
   assert.equal((await fetch(wrongUrl, { method: 'POST', headers: { origin: link.origin },
     body: new URLSearchParams({ ...approve, nonce: proof }) })).status, 403)
+  assert.equal(sends, 2)
+
+  assert.throws(() => remoteApp({ ...env, QZONE_ENABLE_SCHEDULES: '1' }, keys), /mobile approval/)
+  const timedUrl = await start('1', digest, '{"work":"98765"}', '1')
+  const basic = await client(timedUrl)
+  assert.ok(!(await basic.listTools()).tools.some(tool => tool.name.startsWith('qzone_schedule')))
+  const timed = await client(timedUrl, { scope: 'qzone.preview qzone.publish qzone.schedule' })
+  const tools = (await timed.listTools()).tools.map(tool => tool.name)
+  assert.ok(tools.includes('qzone_schedule_create') && tools.includes('qzone_schedule_list'))
+  const draft = { text: '测试定时任务', repeat: 'once', start: '2099-01-02T08:15' }
+  const create = (extra = {}) => timed.callTool({ name: 'qzone_schedule_create', arguments: { ...draft, ...extra } })
+  const list = async () => readResult(await timed.callTool({ name: 'qzone_schedule_list', arguments: {} })).schedules
+  assert.ok((await create({ approved: true })).isError)
+  const invitation = readResult(await create())
+  assert.equal(invitation.scheduled, false)
+  const request = new URL(new URL(String(invitation.approvalUrl)).pathname, timedUrl)
+  assert.deepEqual(await list(), [])
+  const postForm = (target: URL, fields: Record<string, string>, origin = 'https://qq.example') => fetch(target, {
+    method: 'POST', headers: { origin }, body: new URLSearchParams(fields)
+  })
+  assert.equal((await postForm(request, { secret }, 'https://wrong.example')).status, 403)
+  assert.equal((await postForm(request, { secret: 'invalid' })).status, 403)
+  const pageHtml = await (await postForm(request, { secret })).text()
+  assert.match(pageHtml, /测试定时任务/)
+  const token = pageHtml.match(/name="nonce" value="([^"]+)"/)?.[1]
+  assert.ok(token)
+  const dashboard = new URL('/schedules', timedUrl)
+  const save = { ...draft, action: 'save', nonce: token, profile: 'work', visibility: 'private' }
+  assert.equal((await postForm(dashboard, { ...save, visibility: '' })).status, 400)
+  assert.equal((await postForm(dashboard, { ...save, profile: 'invalid' })).status, 400)
+  assert.deepEqual(await list(), [])
+  assert.equal((await postForm(dashboard, save)).status, 200)
+  assert.equal((await postForm(dashboard, save)).status, 403)
+  assert.equal((await postForm(request, { secret })).status, 409)
+  const saved = await list()
+  assert.ok(Array.isArray(saved))
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].state, 'active')
+  assert.equal(saved[0].profile, 'work')
+  assert.equal(saved[0].nextRun, draft.start + '+08:00')
   assert.equal(sends, 2)
 })

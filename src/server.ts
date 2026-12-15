@@ -12,7 +12,12 @@ switch (process.argv[2] ?? 'stdio') {
   case 'remote': {
     const { remoteApp } = await import('./remote.js')
     const host = process.env.QQ_MCP_BIND || '127.0.0.1'
-    remoteApp(process.env).listen(Number(process.env.PORT || 8789), host)
+    const app = remoteApp(process.env)
+    const listener = app.listen(Number(process.env.PORT || 8789), host, () => {
+      const jobs = app.jobs
+      if (!jobs) return
+      listener.once('close', jobs.start())
+    })
     break
   }
   case 'login':

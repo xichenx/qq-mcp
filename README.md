@@ -6,6 +6,10 @@
 
 希望 Mac 关机后继续从手机调用，可在常在线主机部署 [个人远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
 
+### 手机定时发布
+
+在自托管远程服务启用 [手机定时任务管理](docs/remote-schedules.md) 后，打开 `/schedules` 或让 Agent 创建草稿。手机端选择账号、可见范围和时间，确认一次后由服务按北京时间单次、每天或每周发布文字说说。修改需重新授权，任务可暂停或取消。
+
 ### 多账号与免重复扫码
 
 可以为个人、工作等账号分别保存 Chrome 登录资料。已有账号继续使用原目录。开启多账号后调用 `qzone_accounts` 查看别名，涉及账号的操作显式传入 `profile`。见[配置与验证](docs/accounts.md)。
@@ -22,6 +26,8 @@
 
 | 工具 | 用途 | 实测范围 |
 | --- | --- | --- |
+| qzone_schedule_create | 远程定时草稿，手机选择账号和范围后启用 | 隔离环境 MCP 与确认页测试 |
+| qzone_schedule_list | 查看计划、最近结果和管理入口 | OAuth 权限隔离测试 |
 | qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
 | qzone_schedule_revoke | 普通入口撤销授权 | 下次执行拒绝 |
 | qzone_status | 检查网页登录状态、账号尾号和发布开关 | 已用真实账号检查 |
@@ -99,7 +105,7 @@ ssh -N -L 8787:127.0.0.1:8787 user@runner
 
 浏览器来源默认不接受，可用 `QZONE_ALLOWED_ORIGIN` 限定一个可信来源。服务端使用独立会话，空闲 30 分钟后关闭。素材路径和登录状态都位于执行机。
 
-### 创建定时任务与授权
+### 外部调度器创建定时任务与授权
 
 由宿主负责定时触发。创建任务时，先在普通 MCP 入口调用 `qzone_schedule_authorize`，向用户展示计划、账号尾号、操作和权限选项。收到 `authorized` 后再由宿主保存定时任务及返回的 `scheduleId`。取消或未确认时停止创建。示例请求如下。
 
@@ -119,7 +125,7 @@ ssh -N -L 8787:127.0.0.1:8787 user@runner
 {"scheduleId":"替换为授权返回的UUID","taskId":"20261215-0900","text":"早安","publish":false}
 ```
 
-**修改与撤销**。修改范围时在普通入口再次调用 `qzone_schedule_authorize`，传入原 scheduleId、tool、description 和期望的 visibility。用户再次确认后覆盖原授权，取消则原授权不变。停止任务时调用 `qzone_schedule_revoke`，仅传 scheduleId。更换工具、账号或计划描述需重新创建授权。授权只管理权限，不创建、修改或删除宿主的计时器。
+**修改与撤销**。修改范围时在普通入口再次调用 `qzone_schedule_authorize`，传入原 scheduleId、tool、description 和期望的 visibility。用户再次确认后覆盖原授权，取消则原授权不变。停止任务时调用 `qzone_schedule_revoke`，仅传 scheduleId。更换工具、账号或计划描述需重新创建授权。此处的本地授权只管理权限，不创建、修改或删除宿主的计时器。
 
 授权记录保存在 `~/.qq-mcp/schedules`，绑定任务 ID、工具和网页 QQ 号，手机手帐绑定设备序列号。手帐仍需手机点击发表。请保护调度凭据和授权目录，服务不核验宿主触发时间或动态文案。未授权、记录损坏、账号或工具不符返回 `schedule_unauthorized`，改权未确认返回 `schedule_visibility_mismatch`，并发修改冲突返回 `schedule_conflict`。旧版 `QZONE_SCHEDULE_VISIBILITY` 不再授予权限，已有计划需先完成一次授权。
 

@@ -9,14 +9,16 @@ import { publish } from './publish.js'
 import { withSession } from './qzone.js'
 import { mobileApproval } from './mobile.js'
 import { profiles, expectedAccount, profileName, type Profiles } from './profiles.js'
+import { timedPosts, type Exclusive } from './timed-posts.js'
+import { schedulePage } from './schedule-page.js'
 import { wrap } from './tools.js'
 
 const preview = 'qzone.preview'
 const write = 'qzone.publish'
 
-// Stateless HTTP cannot start an interactive MCP elicitation. Only an operator
-// can grant the exact account + text + visibility + taskId, once.
-function ownerTools(accounts: Profiles, send: typeof publish, reviews: Map<string, ReturnType<typeof mobileApproval>>): QQModule {
+const schedule = 'qzone.schedule'
+
+function accountLock(accounts: Profiles): Exclusive {
   const busy = new Set<string>()
   function exclusive(profile: string | undefined, run: (account: string) => ReturnType<typeof publish>) {
     return accounts.run(profile, async () => {
@@ -31,6 +33,10 @@ function ownerTools(accounts: Profiles, send: typeof publish, reviews: Map<strin
       } finally { busy.delete(key) }
     })
   }
+  return exclusive
+}
+
+function ownerTools(accounts: Profiles, send: typeof publish, reviews: Map<string, ReturnType<typeof mobileApproval>>, exclusive: Exclusive): QQModule {
   return { name: 'qzone.owner', register(server) {
     accounts.register(server)
     server.registerTool('qzone_status', {
@@ -75,11 +81,25 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
       reviews.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key))
     })
   }
-  const owner = ownerTools(accounts, send, reviews)
+  const exclusive = accountLock(accounts)
+  const owner = ownerTools(accounts, send, reviews, exclusive)
+  const scheduling = env.QZONE_ENABLE_SCHEDULES === '1'
+  if (scheduling && (!enabled || !digest)) throw Error('Scheduling requires publishing and mobile approval')
+  const jobs = scheduling ? timedPosts(accounts, JSON.stringify([config.resource.href, config.issuer, subject, clientId]),
+    exclusive, send) : undefined
+  const portal = jobs && digest ? schedulePage(config.resource, digest, accounts, jobs) : undefined
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
-    subject, clientId, scopes: enabled ? [preview, write] : [preview],
-    create: scopes => compose(enabled && scopes.includes(write) ? [postPreview, owner] : [postPreview])
+    subject, clientId, scopes: portal ? [preview, write, schedule] : enabled ? [preview, write] : [preview],
+    create: scopes => {
+      const modules = [postPreview]
+      if (enabled && scopes.includes(write)) {
+        modules.push(owner)
+        if (portal && scopes.includes(schedule)) modules.push(portal.tools)
+      }
+      return compose(modules)
+    }
   })
   for (const review of reviews.values()) review.mount(app)
-  return app
+  portal?.mount(app)
+  return Object.assign(app, { jobs })
 }
