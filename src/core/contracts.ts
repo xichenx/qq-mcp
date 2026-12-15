@@ -20,6 +20,7 @@ export interface Options {
 export interface Task extends Options {
   taskId: string
   scheduleId?: string
+  grantRevision?: string
   text?: string
 }
 export type SessionHandler = (session: {

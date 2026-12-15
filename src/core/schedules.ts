@@ -19,6 +19,7 @@ const record = z.object({
   description: z.string().trim().min(1).max(300),
   target: z.string().regex(/^[a-f0-9]{64}$/),
   visibility,
+  dailyAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   revision: id
 }).strict()
 
@@ -67,17 +68,26 @@ async function mutate(key: string, previous: z.infer<typeof record> | undefined,
   }
 }
 
-export async function scheduledInput<T extends Task>(tool: Tool, args: T): Promise<Result | T> {
+export async function scheduledInput<T extends Task>(tool: Tool, args: T, now = Date.now()): Promise<Result | T> {
   if (!args.scheduleId) return denied
   const item = await load(args.scheduleId)
   if (!item || item.tool !== tool) return denied
+  if ((args.grantRevision && args.grantRevision !== item.revision) || (item.dailyAt && !args.grantRevision)) return denied
   if (args.visibility !== undefined && args.visibility !== item.visibility) {
     return { status: 'schedule_visibility_mismatch', message: '请在普通入口重新确认权限。' }
   }
+  const local = new Date(now + 8 * 3600000).toISOString()
+  if (item.dailyAt) {
+    const due = Date.parse(local.slice(0, 10) + 'T' + item.dailyAt + ':00+08:00')
+    if (now < due || now >= due + 10 * 60000) return { status: 'schedule_not_due' }
+  }
   return {
     ...args, visibility: item.visibility,
-    taskId: item.scheduleId + '/' + args.taskId,
-    stillAuthorized: async () => (await load(item.scheduleId))?.revision === item.revision
+    taskId: item.scheduleId + '/' + (item.dailyAt ? local.slice(0, 10) : args.taskId),
+    stillAuthorized: async () => (await load(item.scheduleId))?.revision === item.revision &&
+      (!item.dailyAt || (new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) === local.slice(0, 10) &&
+        Date.now() >= Date.parse(local.slice(0, 10) + 'T' + item.dailyAt + ':00+08:00') &&
+        Date.now() < Date.parse(local.slice(0, 10) + 'T' + item.dailyAt + ':00+08:00') + 10 * 60000))
   }
 }
 
@@ -97,18 +107,18 @@ export function registerSchedules(registry: Registry, wrap: Bind, fields: z.ZodR
       if (!key.success) continue
       const item = await load(key.data)
       if (!item) continue
-      const { scheduleId, tool, description, visibility } = item
-      grants.push({ scheduleId, tool, description, visibility })
+      const { scheduleId, tool, description, visibility, revision, dailyAt } = item
+      grants.push({ scheduleId, tool, description, visibility, grantRevision: revision, ...(dailyAt ? { dailyAt, timezone: 'Asia/Shanghai' } : {}) })
     }
     return { status: 'ready', grants }
   }))
   registry.define('qzone_schedule_authorize', {
-    description: '创建定时任务时先调用，用户确认后将返回的 scheduleId 交给调度器。修改可见范围时传原 scheduleId 重新确认。仅管理授权，不创建计时器。',
+    description: '创建定时任务时确认一次，授权持久保存，无十分钟有效期。每天发布传 dailyAt（北京时间 HH:mm）。将 scheduleId、grantRevision 和 visibility 交给 WorkBuddy 调度器，用 qzone_scheduled_post 执行。修改范围或时间传原 ID 重新确认，修改账号须在新账号创建新授权并撤销旧授权。仅管理授权，不创建计时器。',
     inputSchema: {
       ...fields, tool: record.shape.tool, description: record.shape.description,
-      visibility: visibility.optional(), scheduleId: id.optional()
+      visibility: visibility.optional(), scheduleId: id.optional(), dailyAt: record.shape.dailyAt
     }
-  }, wrap(async (args: Pick<z.infer<typeof record>, 'tool' | 'description'> & Pick<Task, 'visibility' | 'scheduleId'>) => {
+  }, wrap(async (args: Pick<z.infer<typeof record>, 'tool' | 'description' | 'dailyAt'> & Pick<Task, 'visibility' | 'scheduleId'>) => {
     const owner = target(args.tool)
     if (!owner) return { status: 'account_required' }
     const prior = args.scheduleId ? await load(args.scheduleId) : undefined
@@ -116,6 +126,7 @@ export function registerSchedules(registry: Registry, wrap: Bind, fields: z.ZodR
     const message = [
       prior ? '修改定时授权，原权限为' + scopes[prior.visibility] : '创建定时授权',
       owner.label, names[args.tool], JSON.stringify(args.description),
+      args.dailyAt ? '每天北京时间 ' + args.dailyAt + ' 执行，授权持续有效直到撤销。' : '授权持续有效直到撤销。',
       '后续执行将自动使用所选范围，不再逐次询问。建议值为' + scopes[args.visibility ?? prior?.visibility ?? 'public']
     ].join('\n')
     const choice = await chooseVisibility(registry.confirmation, message)
@@ -129,7 +140,8 @@ export function registerSchedules(registry: Registry, wrap: Bind, fields: z.ZodR
       const temp = path + '.' + item.revision
       await writeFile(temp, JSON.stringify(item), { flag: 'wx', mode: 0o600 })
       await rename(temp, path)
-      return { status: 'authorized', scheduleId: item.scheduleId, visibility: item.visibility, tool: item.tool }
+      return { status: 'authorized', scheduleId: item.scheduleId, grantRevision: item.revision,
+        visibility: item.visibility, tool: item.tool, ...(item.dailyAt ? { dailyAt: item.dailyAt, timezone: 'Asia/Shanghai' } : {}) }
     })
   }))
 

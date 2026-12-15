@@ -46,7 +46,7 @@ test('schedule grants persist, require confirmation on edits, and fail closed', 
   const { scheduleId } = created
   assert(typeof scheduleId === 'string')
   assert.deepEqual(await reg('qzone_schedule_grants', {}), {
-    status: 'ready', grants: [{ ...config, scheduleId, visibility: 'private' }]
+    status: 'ready', grants: [{ ...config, scheduleId, visibility: 'private', grantRevision: created.grantRevision }]
   })
   const otherAccount = await connect('stdio', '9999')
   assert.deepEqual((await otherAccount('qzone_schedule_grants', {})).grants, [])

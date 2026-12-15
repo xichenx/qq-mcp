@@ -6,6 +6,16 @@ async function stdio(scheduled: boolean) {
 }
 
 switch (process.argv[2] ?? 'stdio') {
+  case 'approve-schedule': {
+    const { approveSchedule } = await import('./core/schedule-consent.js')
+    const { loadOwner } = await import('./providers/playwright/scan.js')
+    const { readFileSync } = await import('node:fs')
+    await loadOwner()
+    const result = await approveSchedule(JSON.parse(readFileSync(0, 'utf8')))
+    console.log(JSON.stringify(result))
+    if (result.status !== 'authorized') process.exitCode = 1
+    break
+  }
   case 'approve-post': {
     const { allowPost } = await import('./core/consent.js')
     const { readFileSync } = await import('node:fs')

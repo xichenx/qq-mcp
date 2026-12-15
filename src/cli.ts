@@ -21,6 +21,7 @@ const help = `qq-mcp <命令> [选项]    node server.js <命令> [选项]
   schedule list | schedule authorize | schedule revoke  （本地授权）
   schedule preview | schedule run  （按已有授权预览或执行一次说说）
   posts | stdio | private | http | remote | scheduled | scheduled-http
+  approve-schedule  （可信终端从标准输入确认每日任务的持久授权）
 用 <命令> --help 查看当前 MCP 参数。多账号需 --profile，照片可重复 --photo。
 例：node server.js post preview --text "早安" --task-id demo --visibility private
 普通写入需在终端选择权限。命令结果为 JSON。不带命令启动 stdio MCP。`

@@ -37,6 +37,8 @@ node server.js post preview --profile default --task-id demo-01 --text "早安" 
 
 ## 本地定时授权
 
+每天发布建议追加 `--daily-at 09:00`，时间为北京时间。保存返回的 `scheduleId`、`grantRevision` 和 `visibility`。定时预览或执行需传 `--grant-revision`，每天按服务端日期防重复。授权长期保存在磁盘，详见[每日任务授权](daily-schedules.md)。
+
 ```sh
 node server.js schedule authorize --profile default --tool qzone_post --description "每天早安" --visibility private
 node server.js schedule list --profile default

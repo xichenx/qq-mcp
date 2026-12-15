@@ -21,7 +21,7 @@
 | `qzone_album_photos` | `album photos` | `album` | `limit`、`profile` |
 | `qzone_album_create` | `album preview`、`album create` | `name`、`visibility`、`taskId` | `create`、`profile` |
 | `qzone_schedule_grants` | `schedule list` | — | `profile` |
-| `qzone_schedule_authorize` | `schedule authorize` | `tool`、`description` | `profile`、`visibility`、`scheduleId` |
+| `qzone_schedule_authorize` | `schedule authorize` | `tool`、`description` | `profile`、`visibility`、`scheduleId`、`dailyAt` |
 | `qzone_schedule_revoke` | `schedule revoke` | `scheduleId` | `profile` |
 | `qzone_recent_posts` | `post list` | — | `keyword`、`limit`、`profile` |
 | `qzone_status` | `status` | — | `profile` |
@@ -36,8 +36,8 @@
 | 工具 | CLI | 必填字段 | 可选字段 |
 | --- | --- | --- | --- |
 | `qzone_status` | — | — | `profile` |
-| `qzone_post` | `schedule preview`、`schedule run` | `text`、`taskId` | `profile`、`scheduleId`、`visibility`、`photos`、`video`、`publish` |
-| `qzone_blog` | — | `taskId`、`title`、`text` | `profile`、`scheduleId`、`visibility`、`allowRepost`、`publish` |
-| `qzone_template_blog` | — | `taskId`、`title`、`sections` | `profile`、`scheduleId`、`visibility`、`allowRepost`、`publish` |
-| `qzone_journal` | — | `taskId`、`text` | `scheduleId`、`visibility`、`prepare`、`publish` |
+| `qzone_post` | `schedule preview`、`schedule run` | `text`、`taskId` | `profile`、`scheduleId`、`grantRevision`、`visibility`、`photos`、`video`、`publish` |
+| `qzone_blog` | — | `taskId`、`title`、`text` | `profile`、`scheduleId`、`grantRevision`、`visibility`、`allowRepost`、`publish` |
+| `qzone_template_blog` | — | `taskId`、`title`、`sections` | `profile`、`scheduleId`、`grantRevision`、`visibility`、`allowRepost`、`publish` |
+| `qzone_journal` | — | `taskId`、`text` | `scheduleId`、`grantRevision`、`visibility`、`prepare`、`publish` |
 | `qzone_accounts` | — | — | — |

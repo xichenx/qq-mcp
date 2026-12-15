@@ -77,6 +77,8 @@ QZONE_ALLOW_PUBLISH = "1"
 
 ### 手机定时发布
 
+WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md)。创建时确认一次账号、每天的时间及可见范围，定时使用 `qzone_scheduled_post` 执行。授权持续有效直到撤销，修改权限后旧版本失效，无需每天使用十分钟单次授权。
+
 在自托管远程服务启用 [手机定时任务管理](docs/remote-schedules.md) 后，打开 `/schedules` 或让 Agent 创建草稿。手机端选择账号、可见范围和时间，确认一次后由服务按北京时间单次、每天或每周发布文字说说。修改需重新授权，任务可暂停或取消。
 
 ### 多账号与免重复扫码

@@ -61,7 +61,7 @@ test('CLI uses MCP schedule consent and account-scoped grants', async () => {
   const list = ['schedule', 'list']
   assert.deepEqual((await invoke([...list, '--profile', 'default'])).data.grants, [])
   assert.deepEqual((await invoke([...list, ...work])).data.grants, [
-    { scheduleId: id, tool: 'qzone_post', description: 'test', visibility: 'private' }
+    { scheduleId: id, tool: 'qzone_post', description: 'test', visibility: 'private', grantRevision: grant.data.grantRevision }
   ])
   const payload = [...work, '--task-id', 'slot1', '--text', 'test', '--schedule-id', id]
   const preview = await invoke(['schedule', 'preview', ...payload])

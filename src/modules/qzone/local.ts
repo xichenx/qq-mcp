@@ -36,7 +36,7 @@ export function localRegistry(options: LocalOptions = {}) {
     () => registerSchedules(registry, selected, accounts.fields))
   const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
   const access: z.ZodRawShape = scheduled
-    ? { scheduleId: z.string().uuid().optional(), visibility: range.optional() }
+    ? { scheduleId: z.string().uuid().optional(), grantRevision: z.string().uuid().optional(), visibility: range.optional() }
     : { visibility: range.default('public') }
   function contentTool<T extends Task>(name: Tool, handler: (args: T) => Promise<Result>) {
     const handle = name === 'qzone_journal' ? (run: Handler<T>) => run : selected<T>
@@ -99,6 +99,15 @@ export function localRegistry(options: LocalOptions = {}) {
   }))
 
   if (options.postsOnly) return registry
+  if (privateHost && !scheduled) {
+    const executor = localRegistry({ ...options, scheduled: true, postsOnly: true })
+    const post = executor.get('qzone_post')!
+    registry.define('qzone_scheduled_post', {
+      description: 'WorkBuddy 等调度器的持久授权发布入口。每天执行时传已确认的 scheduleId、grantRevision、visibility、text 和 taskId。不弹权限表单，不使用 approve-post 的十分钟授权。缺失、撤销、账号或权限不符时禁止发布。每日任务仅在授权时刻后的十分钟内执行，同一日固定回执防重复。',
+      inputSchema: post.schema.extend({ scheduleId: z.uuid(), grantRevision: z.uuid(), visibility: range }),
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true }
+    }, input => executor.execute('qzone_post', input))
+  }
   const line = z.string().trim().min(1).max(128).regex(/^[^\r\n]+$/)
   const body = z.string().trim().min(1).transform(value => value.replace(/\r\n?/g, '\n'))
   const blogFields = {
