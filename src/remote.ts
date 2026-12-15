@@ -11,9 +11,11 @@ import { mobileApproval } from './mobile.js'
 import { profiles, expectedAccount, profileName, type Profiles } from './profiles.js'
 import { timedPosts, type Exclusive } from './timed-posts.js'
 import { schedulePage } from './schedule-page.js'
+import { recentInput, readRecent, recentDescription } from './recent.js'
 import { wrap } from './tools.js'
 
 const preview = 'qzone.preview'
+const read = 'qzone.read'
 const write = 'qzone.publish'
 
 const schedule = 'qzone.schedule'
@@ -88,14 +90,23 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
   const jobs = scheduling ? timedPosts(accounts, JSON.stringify([config.resource.href, config.issuer, subject, clientId]),
     exclusive, send) : undefined
   const portal = jobs && digest ? schedulePage(config.resource, digest, accounts, jobs) : undefined
+  const reading = env.QZONE_ALLOW_READ_POSTS === '1'
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
-    subject, clientId, scopes: portal ? [preview, write, schedule] : enabled ? [preview, write] : [preview],
+    subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : [])],
     create: scopes => {
       const modules = [postPreview]
       if (enabled && scopes.includes(write)) {
         modules.push(owner)
         if (portal && scopes.includes(schedule)) modules.push(portal.tools)
       }
+      if (reading && scopes.includes(read)) modules.push({ name: 'qzone.read', register(server) {
+        if (!modules.includes(owner)) accounts.register(server)
+        server.registerTool('qzone_recent_posts', {
+          description: recentDescription, inputSchema: recentInput.extend(accounts.fields),
+          annotations: { readOnlyHint: true, openWorldHint: true }
+        }, wrap(async ({ profile, ...input }: z.infer<typeof recentInput> & { profile?: string }) =>
+          exclusive(profile, account => readRecent(input, account))))
+      } })
       return compose(modules)
     }
   })

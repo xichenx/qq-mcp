@@ -11,6 +11,7 @@ import { postText, previewPost } from './post.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { journal } from './journal.js'
 import { z } from 'zod'
+import { recentInput, readRecent, recentDescription } from './recent.js'
 import { withSession } from './qzone.js'
 import { mediaFiles } from './media.js'
 import { prepareBlog } from './blog.js'
@@ -48,6 +49,13 @@ export function registerQzone(server: McpServer, scheduled: boolean, privateHost
     })
   }
   if (!scheduled) registerSchedules(server, selected, accounts.fields)
+  if (!scheduled && process.env.QZONE_ALLOW_READ_POSTS === '1') {
+    server.registerTool('qzone_recent_posts', {
+      description: recentDescription, inputSchema: recentInput.extend(accounts.fields),
+      annotations: { readOnlyHint: true, openWorldHint: true }
+    }, selected(async (input: z.infer<typeof recentInput>) =>
+      privateHost && currentLogin().pending ? currentLogin().status() : readRecent(input, expectedAccount())))
+  }
   const mode = scheduled ? '定时执行必须传已授权的 scheduleId，省略 visibility 沿用授权范围。' : '写入前必须由用户在 MCP 表单中选择权限。'
   const access: z.ZodRawShape = scheduled
     ? { scheduleId: z.string().uuid().optional(), visibility: range.optional() }

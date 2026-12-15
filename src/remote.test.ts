@@ -24,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0') => {
-    const listener = remoteApp({ ...env, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
+  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0') => {
+    const listener = remoteApp({ ...env, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
       assert.equal(opts?.expected, env.QZONE_ACCOUNT)
@@ -52,6 +52,22 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
     await c.connect(new StreamableHTTPClientTransport(target, { requestInit: { headers: await headers(claims) } }))
     return c
   }
+  const readUrl = await start('0', '', '{"work":"98765"}', '0', '1')
+  const readScopes = { scope: 'qzone.preview qzone.read' }
+  const reader = await client(readUrl, readScopes)
+  assert.deepEqual((await reader.listTools()).tools.map(t => t.name).sort(),
+    ['qzone_accounts', 'qzone_post_preview', 'qzone_recent_posts'])
+  for (const args of [{}, { profile: 'unknown' }, { profile: 'work', limit: 21 }]) {
+    assert.ok((await reader.callTool({ name: 'qzone_recent_posts', arguments: args })).isError)
+  }
+  for (const c of [await client(readUrl), await client(url, readScopes)]) {
+    assert.ok(!(await c.listTools()).tools.some(t => t.name === 'qzone_recent_posts'))
+  }
+  const both = await client(await start('1', '', '{"work":"98765"}', '0', '1'),
+    { scope: 'qzone.preview qzone.read qzone.publish' })
+  const names = (await both.listTools()).tools.map(t => t.name)
+  assert.ok(names.includes('qzone_recent_posts') && names.includes('qzone_post'))
+  assert.equal(names.filter(n => n === 'qzone_accounts').length, 1)
   for (const c of [await client(url, { scope: 'qzone.preview' }), await client(await start('0'))]) {
     assert.deepEqual((await c.listTools()).tools.map(tool => tool.name), ['qzone_post_preview'])
     assert.ok((await c.callTool({ name: 'qzone_post', arguments: { ...args, publish: true } })).isError)

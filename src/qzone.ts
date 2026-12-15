@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from 'playwright-core'
-import type { Options, Prepare, SessionHandler } from './contracts.js'
+import type { Options, Prepare, Result, SessionHandler } from './contracts.js'
 import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
 import { browserRoot } from './profiles.js'
@@ -126,6 +126,19 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
 }
 
 export async function withSession(run: SessionHandler, prepareEntry: Prepare = prepare, headless = process.env.QZONE_HEADLESS !== '0') {
+  return withSpacePage((page, id) => run({
+    id,
+    prepare: async (text, settings) => {
+      const click = await prepareEntry(page, text, settings)
+      return async () => {
+        if (account(page) !== id) throw Error('account changed')
+        await click()
+      }
+    }
+  }), headless)
+}
+
+export async function withSpacePage(run: (page: Page, id: string) => Promise<Result>, headless = process.env.QZONE_HEADLESS !== '0') {
   const browser = await openBrowser(headless)
   try {
     const page = await sessionPage(browser)
@@ -139,16 +152,7 @@ export async function withSession(run: SessionHandler, prepareEntry: Prepare = p
     }
     const id = account(page)
     if (!id) throw Error('no personal space')
-    return await run({
-      id,
-      prepare: async (text, settings) => {
-        const click = await prepareEntry(page, text, settings)
-        return async () => {
-          if (account(page) !== id) throw Error('account changed')
-          await click()
-        }
-      }
-    })
+    return await run(page, id)
   } finally {
     await browser.close().catch(() => {})
   }
