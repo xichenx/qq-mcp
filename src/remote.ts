@@ -12,7 +12,7 @@ import { profiles, expectedAccount, profileName, type Profiles } from './profile
 import { timedPosts, type Exclusive } from './timed-posts.js'
 import { schedulePage } from './schedule-page.js'
 import { recentInput, readRecent, recentDescription } from './recent.js'
-import { registerAlbums, registerInteractions, wrap } from './tools.js'
+import { registerAlbums, registerFeed, registerInteractions, wrap } from './tools.js'
 
 const preview = 'qzone.preview'
 const read = 'qzone.read'
@@ -101,15 +101,22 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
   }
   const interactions = env.QZONE_ALLOW_INTERACTIONS === '1'
   const interact = interactions && env.QZONE_ALLOW_INTERACTION_WRITE === '1'
-  const interactionReviews = new Map<string, ReturnType<typeof mobileApproval>>()
-  if (interact) {
+  const feed = env.QZONE_ALLOW_FRIEND_FEED === '1'
+  const likes = feed && env.QZONE_ALLOW_LIKES === '1'
+  function socialReviews(enabled: boolean, kind: 'interaction' | 'like') {
+    const pending = new Map<string, ReturnType<typeof mobileApproval>>()
+    if (!enabled) return pending
     if (!digest) throw Error('Interactions require mobile approval')
     for (const key of accounts.names) accounts.run(key, () => {
-      interactionReviews.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key, 'interaction'))
+      pending.set(key, mobileApproval(config.resource, expectedAccount()!, digest, Date.now, key, kind))
     })
+    return pending
   }
+  const interactionReviews = socialReviews(interact, 'interaction')
+  const likeReviews = socialReviews(likes, 'like')
   const app = protectedApp(config, keys ?? createRemoteJWKSet(config.jwks), {
     subject, clientId, scopes: [preview, ...(enabled ? [write] : []), ...(portal ? [schedule] : []), ...(reading ? [read] : []),
+      ...(feed ? ['qzone.feed'] : []), ...(likes ? ['qzone.feed.like'] : []),
       ...(interactions ? ['qzone.interactions'] : []), ...(interact ? ['qzone.interactions.write'] : []),
       ...(albums ? ['qzone.albums'] : []), ...(createAlbum ? ['qzone.albums.create'] : [])],
     create: scopes => {
@@ -118,7 +125,8 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
       const canRead = reading && scopes.includes(read)
       const canBrowse = albums && scopes.includes('qzone.albums')
       const canInteract = interactions && scopes.includes('qzone.interactions')
-      if (canPost || canRead || canBrowse || canInteract) modules.push({ name: 'qzone.accounts', register: accounts.register })
+      const canReadFeed = feed && scopes.includes('qzone.feed')
+      if (canPost || canRead || canBrowse || canInteract || canReadFeed) modules.push({ name: 'qzone.accounts', register: accounts.register })
       if (canPost) {
         modules.push(owner)
         if (portal && scopes.includes(schedule)) modules.push(portal.tools)
@@ -137,12 +145,16 @@ export function remoteApp(env: NodeJS.ProcessEnv, keys?: JWTVerifyGetKey, send =
         registerInteractions(server, accounts, exclusive, canRead,
           interact && scopes.includes('qzone.interactions.write'), interactionReviews)
       } })
+      if (canReadFeed) modules.push({ name: 'qzone.feed', register(server) {
+        registerFeed(server, accounts, exclusive, likes && scopes.includes('qzone.feed.like'), likeReviews)
+      } })
       return compose(modules)
     }
   })
   for (const review of reviews.values()) review.mount(app)
   for (const review of albumReviews.values()) review.mount(app)
   for (const review of interactionReviews.values()) review.mount(app)
+  for (const review of likeReviews.values()) review.mount(app)
   portal?.mount(app)
   return Object.assign(app, { jobs })
 }

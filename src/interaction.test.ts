@@ -82,10 +82,10 @@ test('owner feed and board bind replies to content and verify before sending', a
   assert.equal((await interact(page, id, { limit: 2 })).status, 'target_unavailable')
 })
 
-test('mobile interaction approval binds the summary, scope and one use', async t => {
+for (const kind of ['interaction', 'like'] as const) test('mobile ' + kind + ' approval binds the summary, scope and one use', async t => {
   const resource = new URL('https://qq.example/mcp')
   const secret = randomBytes(32).toString('hex')
-  const review = mobileApproval(resource, '12345', createHash('sha256').update(secret).digest('hex'), Date.now, 'work', 'interaction')
+  const review = mobileApproval(resource, '12345', createHash('sha256').update(secret).digest('hex'), Date.now, 'work', kind)
   const app = express()
   review.mount(app)
   const listener = app.listen(0, '127.0.0.1')
@@ -96,10 +96,12 @@ test('mobile interaction approval binds the summary, scope and one use', async t
   const input = { text: '<script>test</script>', visibility: 'inherited' as const, taskId: 'abc' }
   const link = review.request(input)?.approvalUrl
   assert.ok(link)
+  assert.ok(new URL(link).pathname.startsWith('/approve-' + kind + '/work/'))
   const post = (fields: Record<string, string>) => fetch('http://127.0.0.1:' + address.port + new URL(link).pathname,
     { method: 'POST', headers: { origin: resource.origin }, body: new URLSearchParams(fields) })
   const html = await (await post({ secret })).text()
   assert.match(html, /沿用所在页面权限/)
+  if (kind === 'like') assert.match(html, /核对点赞的作者和动态/)
   assert.ok(!html.includes('<script>'))
   const nonce = html.match(/name="nonce" value="([^"]+)"/)?.[1]
   assert.ok(nonce)

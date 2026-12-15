@@ -9,12 +9,13 @@ import { profiles } from './profiles.js'
 import { loadOwner } from './scan.js'
 import { readResult } from './contracts.js'
 
-const routes = new Map<string, [string, ('publish' | 'prepare' | 'create')?]>([
+const routes = new Map<string, [string, ('publish' | 'prepare' | 'create' | 'like')?]>([
   ['accounts', ['qzone_accounts']], ['status', ['qzone_status']],
   ['post list', ['qzone_recent_posts']], ['post preview', ['qzone_post']], ['post send', ['qzone_post', 'publish']],
   ['blog preview', ['qzone_blog']], ['blog send', ['qzone_blog', 'publish']],
   ['template preview', ['qzone_template_blog']], ['template send', ['qzone_template_blog', 'publish']],
   ['journal preview', ['qzone_journal']], ['journal prepare', ['qzone_journal', 'prepare']],
+  ['feed list', ['qzone_friend_feed']], ['feed preview', ['qzone_feed_like']], ['feed like', ['qzone_feed_like', 'like']],
   ['board list', ['qzone_board_list']], ['board preview', ['qzone_board_send']], ['board send', ['qzone_board_send', 'publish']],
   ['comment list', ['qzone_comment_list']], ['comment preview', ['qzone_comment_send']], ['comment send', ['qzone_comment_send', 'publish']],
   ['album list', ['qzone_album_list']], ['album photos', ['qzone_album_photos']],
@@ -30,6 +31,7 @@ const help = `qq-mcp <命令> [选项]    node server.js <命令> [选项]
   post list | post preview | post send
   blog preview | blog send | template preview | template send
   journal preview | journal prepare
+  feed list | feed preview | feed like
   board list | board preview | board send
   comment list | comment preview | comment send
   album list | album photos | album preview | album create
@@ -50,7 +52,7 @@ async function ask(message: string, signal: AbortSignal, choices: string[]) {
   } finally { rl.close() }
 }
 
-const reserved = new Set(['publish', 'create', 'prepare'])
+const reserved = new Set(['publish', 'create', 'prepare', 'like'])
 const flag = (name: string) => name === 'photos' ? 'photo' : name.replace(/[A-Z]/g, c => '-' + c.toLowerCase())
 
 // The MCP schema owns the fields and validation. Only verbs can select write mode.

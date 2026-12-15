@@ -26,7 +26,8 @@ article button{margin-top:.5rem}strong{color:#17489c}a{color:#184db5}
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
-export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' = 'post') {
+export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' | 'like' = 'post') {
+  const heading = { post: '核对说说', album: '核对新建相册名称', interaction: '核对留言或评论', like: '核对点赞的作者和动态' }[kind]
   const base = (kind === 'post' ? '/approve' : '/approve-' + kind) + (profile === 'default' ? '' : '/' + profile)
   if (!/^[0-9a-f]{64}$/.test(digest)) throw Error('Invalid QQ_MCP_APPROVAL_SHA256')
   const pending = new Map<string, Request>()
@@ -34,7 +35,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
     for (const [key, item] of pending) if (item.expires <= now()) pending.delete(key)
   }
   function request(data: Draft) {
-    if ((kind === 'interaction') !== (data.visibility === 'inherited')) return { status: 'invalid_visibility' }
+    if ((kind === 'interaction' || kind === 'like') !== (data.visibility === 'inherited')) return { status: 'invalid_visibility' }
     prune()
     let item = pending.get(data.taskId)
     if (item && (item.data.text !== data.text || item.data.visibility !== data.visibility)) {
@@ -55,7 +56,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
   function mount(app: Express) {
     protectPage(app, base)
     app.get(base + '/:id', (_, res) => {
-      res.send(html(`<h1>${kind === 'album' ? '查看新建相册申请' : '查看发布申请'}</h1><p>请先核对网址。确认密钥仅在此处使用，请勿发给 Agent。</p>
+      res.send(html(`<h1>${kind === 'like' ? '查看点赞申请' : kind === 'album' ? '查看新建相册申请' : '查看发布申请'}</h1><p>请先核对网址。确认密钥仅在此处使用，请勿发给 Agent。</p>
         <form method="post"><label>确认密钥<input required type="password" name="secret" autocomplete="current-password"></label>
         <button>查看详情</button></form>`))
     })
@@ -73,7 +74,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
           return res.sendStatus(403)
         }
         item.nonce = randomUUID()
-        return res.send(html(`<h1>${kind === 'album' ? '核对新建相册名称' : kind === 'interaction' ? '核对留言或评论' : '核对说说'}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
+        return res.send(html(`<h1>${heading}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
           <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${visibility === 'inherited' ? audience : scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
           <form method="post"><input type="hidden" name="nonce" value="${item.nonce}">
           <fieldset><legend>请选择可见范围</legend>${Object.entries(visibility === 'inherited' ? { inherited: audience } : scopes).map(([key, name]) =>
@@ -91,6 +92,7 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
       }
       item.approved = true
       delete item.nonce
+      if (kind === 'like') return res.send(html('<h1>已授权一次，尚未点赞</h1><p>请返回对话，在过期前按原参数继续点赞。</p>'))
       return res.send(html(kind === 'album' ? '<h1>已授权一次，尚未创建</h1><p>请返回对话，在过期前按原参数继续创建相册。</p>' : '<h1>已授权一次，尚未发布</h1><p>请返回对话，让 Agent 在申请过期前按原参数继续发布。</p>'))
     })
   }

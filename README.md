@@ -10,6 +10,10 @@
 
 希望 Mac 关机后继续从手机调用，可在常在线主机部署 [个人远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
 
+### 好友动态和点赞（实验性）
+
+[查询首页动态并给单条说说点赞](docs/feed.md)。读取与点赞分别授权，默认关闭。点赞需逐次确认，不支持批量点赞或取消赞。首页出现的作者不一定是好友，当前仅完成模拟页面验证。
+
 ### 留言板与评论（实验性）
 
 支持[查看和回复本人空间留言、评论本人的说说](docs/interactions.md)。默认关闭，读取与写入分别授权。互动沿用所在页面权限，可能公开并通知对方。仅完成模拟页面测试。
@@ -55,6 +59,8 @@
 | qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
 | qzone_schedule_grants | 查询当前绑定可用的本地定时授权 | CLI 与 MCP 账号隔离测试 |
 | qzone_schedule_revoke | 普通入口撤销授权 | 下次执行拒绝 |
+| qzone_friend_feed | 按昵称、关键词筛选首页其他用户的文字说说 | 模拟页面 |
+| qzone_feed_like | 预览并确认单条点赞 | 模拟页面与手机确认流程 |
 | qzone_board_list / qzone_board_send | 本人留言板查询、留言和回复 | 模拟页面 |
 | qzone_comment_list / qzone_comment_send | 本人说说评论查询、评论和回复 | 模拟页面 |
 | qzone_album_list | 按关键词查询相册名称和照片数 | 模拟网页 |

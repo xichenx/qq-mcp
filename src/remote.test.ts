@@ -24,8 +24,8 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.throws(() => remoteApp({ ...env, QQ_MCP_SUBJECT: '' }, keys))
   let sends = 0
   const args = { taskId: 'one', text: 'test', visibility: 'private' }
-  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0', albums = '0', interactions = '0') => {
-    const listener = remoteApp({ ...env, QZONE_ALLOW_INTERACTIONS: interactions,
+  const start = async (enabled: string, digest = '', aliases = '', scheduling = '0', reading = '0', albums = '0', interactions = '0', feed = '0') => {
+    const listener = remoteApp({ ...env, QZONE_ALLOW_FRIEND_FEED: feed, QZONE_ALLOW_LIKES: feed, QZONE_ALLOW_INTERACTIONS: interactions,
       QZONE_ALLOW_INTERACTION_WRITE: interactions, QZONE_ALLOW_ALBUMS: albums, QZONE_ALLOW_ALBUM_CREATE: albums, QZONE_ALLOW_READ_POSTS: reading, QZONE_ENABLE_SCHEDULES: scheduling, QZONE_PROFILES: aliases, QZONE_ALLOW_PUBLISH: enabled, QQ_MCP_APPROVAL_SHA256: digest }, keys, async (input, opts) => {
       sends++
       assert.deepEqual(input, args)
@@ -89,6 +89,15 @@ test('remote owner, scope, exact consent and one delivery across HTTP sessions',
   assert.equal(sends, 1)
   const secret = randomBytes(32).toString('hex')
   const digest = createHash('sha256').update(secret).digest('hex')
+  const feedUrl = await start('0', digest, '{"work":"98765"}', '0', '0', '0', '0', '1')
+  const feedTools = async (scope: string) => (await (await client(feedUrl, {
+    scope: 'qzone.preview ' + scope
+  })).listTools()).tools.map(tool => tool.name).sort()
+  assert.deepEqual(await feedTools('qzone.read qzone.interactions qzone.feed.like'), ['qzone_post_preview'])
+  assert.deepEqual(await feedTools('qzone.feed'), ['qzone_accounts', 'qzone_friend_feed', 'qzone_post_preview'])
+  assert.deepEqual(await feedTools('qzone.feed qzone.feed.like'),
+    ['qzone_accounts', 'qzone_feed_like', 'qzone_friend_feed', 'qzone_post_preview'])
+  assert.throws(() => remoteApp({ ...env, QZONE_ALLOW_FRIEND_FEED: '1', QZONE_ALLOW_LIKES: '1' }, keys), /mobile approval/)
   const socialUrl = await start('0', digest, '{"work":"98765"}', '0', '1', '0', '1')
   const socialTools = async (scope: string) =>
     (await (await client(socialUrl, { scope: 'qzone.preview ' + scope })).listTools()).tools

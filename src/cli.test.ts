@@ -72,3 +72,25 @@ test('CLI uses MCP schedule consent and account-scoped grants', async () => {
   assert.deepEqual((await invoke([...list, ...work])).data.grants, [])
   assert.equal((await invoke(['schedule', 'run', ...payload])).data.status, 'schedule_unauthorized')
 })
+
+test('feed CLI separates reading from likes, requires a profile and keeps preview read-only', async () => {
+  const original = process.env.QZONE_ALLOW_FRIEND_FEED
+  const originalLikes = process.env.QZONE_ALLOW_LIKES
+  try {
+    process.env.QZONE_ALLOW_FRIEND_FEED = '1'
+    process.env.QZONE_ALLOW_LIKES = '0'
+    assert.equal((await invoke(['feed', 'list', '--help'])).code, 0)
+    assert.equal((await invoke(['feed', 'like', '--help'])).data.status, 'disabled')
+    process.env.QZONE_ALLOW_LIKES = '1'
+    const help = await invoke(['feed', 'preview', '--help'])
+    assert.equal(help.data.tool, 'qzone_feed_like')
+    assert.equal((await invoke(['feed', 'preview', '--like'])).code, 2)
+    assert.equal((await invoke(['feed', 'like', '--feed-ref', 'a'.repeat(64), '--task-id', 'one'])).code, 2)
+    assert.equal((await invoke(['feed', 'list', '--limit', '21', '--profile', 'work'])).code, 2)
+  } finally {
+    if (original === undefined) delete process.env.QZONE_ALLOW_FRIEND_FEED
+    else process.env.QZONE_ALLOW_FRIEND_FEED = original
+    if (originalLikes === undefined) delete process.env.QZONE_ALLOW_LIKES
+    else process.env.QZONE_ALLOW_LIKES = originalLikes
+  }
+})
