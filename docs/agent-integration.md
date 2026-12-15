@@ -25,6 +25,8 @@
 
 ### 电脑扫码及发布
 
+手机客户端无法完成表单时，个人 stdio 入口可通过[独立确认服务](mobile-approval.md)返回 approvalUrl。链接本身不能授权。机主在浏览器登录并确认后，Agent 按原参数继续一次。定时执行继续使用持久授权。
+
 - qzone_login 首先返回 checking_session，后台检查专用 Chrome 的会话和绑定账号。仅检测到登录页时进入 waiting_for_scan，打开执行机窗口。用手机 QQ 扫码，五分钟内确认，不要提前关闭窗口。重复请求复用正在进行的检查或扫码。页面不向模型发送二维码、密码或登录凭据。
 - qzone_login_status 返回当前进程最近一次扫码结果。waiting_for_scan 表示正在等待，ready 表示浏览器重启复查通过。进程重启后使用 qzone_status 实时核对。超时或取消后可重新发起扫码。
 - 未配置 QZONE_ACCOUNT 时，首次重启复查成功后，个人模式将账号绑定到 ~/.qq-mcp/private-account。账号不符时禁止发表。同一用户的不同账号可使用独立的 profile。普通和定时入口仍需各自配置 QZONE_ACCOUNT。

@@ -22,6 +22,7 @@ export interface LocalOptions {
   postsOnly?: boolean
   provider?: Providers
   confirmation?: Confirmation
+  postApproval?: (task: Task) => Promise<Result | undefined>
 }
 
 export function localRegistry(options: LocalOptions = {}) {
@@ -63,7 +64,8 @@ export function localRegistry(options: LocalOptions = {}) {
   })))))
 
   registry.define('qzone_post', {
-    description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。',
+    description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。' +
+      (options.postApproval ? '返回 approvalUrl 时展示为链接，等待用户在手机浏览器确认后按完全相同的参数继续一次。禁止索取确认密钥或自行打开链接代替用户确认。' : ''),
     inputSchema: {
       ...accounts.fields,
       text: postText,
@@ -90,9 +92,14 @@ export function localRegistry(options: LocalOptions = {}) {
       if (await takePostConsent(args)) {
         return { ...await provider.publish({ ...args, files }), visibility: args.visibility }
       }
+      if (options.postApproval) {
+        const review = await options.postApproval(args)
+        if (review) return review
+        return { ...await provider.publish({ ...args, files }), visibility: args.visibility }
+      }
       if (!registry.confirmation.supported()) return {
         status: 'confirmation_required',
-        message: '当前客户端不支持权限表单。纯文字说说可由执行端用户确认账号、正文、taskId 和可见范围后运行 approve-post，随后原样重试。'
+        message: '当前客户端不支持权限表单。执行端可启用手机确认页，或核对账号、正文、taskId 和可见范围后运行 approve-post，随后原样重试。'
       }
     }
     return authorize(registry.confirmation, 'qzone_post', args, scheduled, input => provider.publish({ ...input, files }))

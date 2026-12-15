@@ -26,12 +26,30 @@ article button{margin-top:.5rem}strong{color:#17489c}a{color:#184db5}
 
 // Pending reviews live only in this single-owner process. The MCP client
 // never receives the browser proof or the owner's independent secret.
-export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' | 'like' | 'feed-comment' | 'repost' = 'post') {
+export function mobileApproval(resource: URL, account: string, digest: string, now = Date.now, profile = 'default', kind: 'post' | 'album' | 'interaction' | 'like' | 'feed-comment' | 'repost' = 'post', rememberOwner = false) {
   const heading = { post: '核对说说', album: '核对新建相册名称', interaction: '核对留言或评论', like: '核对点赞的作者和动态',
     'feed-comment': '核对好友动态和评论', repost: '核对原动态和转发范围' }[kind]
   const base = (kind === 'post' ? '/approve' : '/approve-' + kind) + (profile === 'default' ? '' : '/' + profile)
   if (!/^[0-9a-f]{64}$/.test(digest)) throw Error('Invalid QQ_MCP_APPROVAL_SHA256')
   const pending = new Map<string, Request>()
+  const sessions = new Map<string, number>()
+  const cookieName = 'qq_approval_' + profile
+  function authenticated(cookie: string | undefined) {
+    for (const [key, expires] of sessions) if (expires <= now()) sessions.delete(key)
+    const value = cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1)
+    return !!value && (sessions.get(value) ?? 0) > now()
+  }
+  function details(item: Request) {
+    const { taskId, text, visibility } = item.data
+    item.nonce = randomUUID()
+    return html(`<h1>${heading}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
+      <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${visibility === 'inherited' ? audience : scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
+      <form method="post"><input type="hidden" name="nonce" value="${item.nonce}">
+      <fieldset><legend>请选择可见范围</legend>${Object.entries(visibility === 'inherited' ? { inherited: audience } : scopes).map(([key, name]) =>
+        `<label><input type="radio" name="choice" required value="${key}">${name}</label>`).join('')}</fieldset>
+      <button name="action" value="allow">仅授权这一次</button>
+      <button name="action" value="deny" formnovalidate>拒绝</button></form>`)
+  }
   function prune() {
     for (const [key, item] of pending) if (item.expires <= now()) pending.delete(key)
   }
@@ -56,7 +74,13 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
   }
   function mount(app: Express) {
     protectPage(app, base)
-    app.get(base + '/:id', (_, res) => {
+    app.get(base + '/:id', (req, res) => {
+      if (rememberOwner && authenticated(req.headers.cookie)) {
+        prune()
+        const item = [...pending.values()].find(r => r.id === req.params.id)
+        if (!item || item.approved) return res.status(410).send(html('<h1>申请已失效或已处理</h1>'))
+        return res.send(details(item))
+      }
       res.send(html(`<h1>${kind === 'like' ? '查看点赞申请' : kind === 'album' ? '查看新建相册申请' : '查看发布申请'}</h1><p>请先核对网址。确认密钥仅在此处使用，请勿发给 Agent。</p>
         <form method="post"><label>确认密钥<input required type="password" name="secret" autocomplete="current-password"></label>
         <button>查看详情</button></form>`))
@@ -68,22 +92,23 @@ export function mobileApproval(resource: URL, account: string, digest: string, n
       prune()
       const item = [...pending.values()].find(r => r.id === req.params.id)
       if (!item || item.approved) return res.status(410).send(html('<h1>申请已失效或已处理</h1>'))
-      const { taskId, text, visibility } = item.data
+      const { taskId, visibility } = item.data
       const { secret, nonce, action, choice } = req.body
       if (typeof secret === 'string') {
         if (!validSecret(secret, digest)) {
           return res.sendStatus(403)
         }
-        item.nonce = randomUUID()
-        return res.send(html(`<h1>${heading}</h1><p>账号 ${escape(profile)} · QQ 尾号 ${account.slice(-4)} · 任务 <bdi>${escape(taskId)}</bdi></p>
-          <pre dir="auto">${escape(text)}</pre><p>申请范围为<strong>${visibility === 'inherited' ? audience : scopes[visibility]}</strong>。仅允许与申请一致的选择。</p>
-          <form method="post"><input type="hidden" name="nonce" value="${item.nonce}">
-          <fieldset><legend>请选择可见范围</legend>${Object.entries(visibility === 'inherited' ? { inherited: audience } : scopes).map(([key, name]) =>
-            `<label><input type="radio" name="choice" required value="${key}">${name}</label>`).join('')}</fieldset>
-          <button name="action" value="allow">仅授权这一次</button>
-          <button name="action" value="deny" formnovalidate>拒绝</button></form>`))
+        if (rememberOwner) {
+          authenticated(req.headers.cookie)
+          if (sessions.size >= 32) sessions.delete(sessions.keys().next().value!)
+          const key = randomUUID()
+          sessions.set(key, now() + 3600000)
+          res.cookie(cookieName, key, { httpOnly: true, secure: resource.protocol === 'https:',
+            sameSite: 'lax', path: base, maxAge: 3600000 })
+        }
+        return res.send(details(item))
       }
-      if (!item.nonce || nonce !== item.nonce) return res.sendStatus(403)
+      if (!item.nonce || nonce !== item.nonce || (rememberOwner && !authenticated(req.headers.cookie))) return res.sendStatus(403)
       if (action === 'deny') {
         pending.delete(taskId)
         return res.send(html('<h1>已拒绝</h1>'))

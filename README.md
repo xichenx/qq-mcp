@@ -87,6 +87,8 @@ WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md
 
 ### 个人插件快速使用
 
+iOS ChatGPT 等客户端无法完成权限表单时，可启用[手机单次确认页](docs/mobile-approval.md)。机主在手机浏览器核对账号、正文和范围后授权，返回对话继续发布。普通发布与每日任务授权分别管理。
+
 运行 `node server.js private`（先执行 `npm ci`），或将此命令接入仅本人可访问的私有 MCP 隧道。在 ChatGPT 网页端添加后，同账号手机可从「自定义 → 插件 → 已安装」试用。不同账号及宿主的平台支持可能不同。
 
 1. 已登录时可直接使用工具。需要登录时调用 `qzone_login`，服务先在后台检查原有会话。

@@ -6,6 +6,15 @@ async function stdio(scheduled: boolean) {
 }
 
 switch (process.argv[2] ?? 'stdio') {
+  case 'approvals': {
+    const { approvalApp, approvalConfig } = await import('./adapters/web/approval-service.js')
+    const { loadOwner } = await import('./providers/playwright/scan.js')
+    await loadOwner()
+    const { internal } = approvalConfig(process.env)
+    const listener = approvalApp().listen(Number(internal.port || 80), '127.0.0.1')
+    listener.once('listening', () => console.error('QQ mobile approval service ready'))
+    break
+  }
   case 'approve-schedule': {
     const { approveSchedule } = await import('./core/schedule-consent.js')
     const { loadOwner } = await import('./providers/playwright/scan.js')

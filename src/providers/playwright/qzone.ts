@@ -57,7 +57,13 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
   if ((await audience.innerText()).trim() !== label) {
     await audience.hover()
     const choice = page.locator('span.icon-txt:visible').filter({ hasText: new RegExp('^' + label + '$') })
-    if (!await choice.isVisible()) await audience.click()
+    // QQ mounts the hover menu asynchronously. Clicking immediately can close it.
+    try {
+      await choice.waitFor({ state: 'visible', timeout: 1500 })
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
+      await audience.click()
+    }
     await choice.click()
     await editor.click()
   }
