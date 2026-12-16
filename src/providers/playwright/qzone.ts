@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import type { Options, Result, SessionHandler } from '../../core/contracts.js'
 import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
-import { browserRoot } from '../../core/profiles.js'
+import { browserRoot, expectedAccount } from '../../core/profiles.js'
 import { join } from 'node:path'
 import { postedCards, postKeys } from './post-receipt.js'
 
@@ -40,11 +40,36 @@ export function account(page: Page) {
 
 export const composer = '#QM_Mood_Poster_Inner, #QM_Mood_Poster'
 
+// QQ may restore the own-homepage view, whose comment inputs are not a post composer.
+// Follow only the official personal-center link for the same account.
+export async function ensureComposer(page: Page, timeout = 12000) {
+  const box = () => page.locator(composer).filter({ visible: true }).last()
+  const wait = async (duration: number) => {
+    try { await box().waitFor({ state: 'visible', timeout: duration }); return true }
+    catch (error) {
+      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
+      return false
+    }
+  }
+  if (await wait(Math.min(1500, timeout))) return true
+  const id = account(page)
+  if (!id) return wait(timeout)
+  if (expectedAccount() && expectedAccount() !== id) return false
+  const href = await page.locator('a#aIcenter').getAttribute('href', { timeout: 1000 }).catch(() => null)
+  if (href) {
+    const center = new URL(href, page.url())
+    if (center.origin === 'https://user.qzone.qq.com' && center.pathname === '/' + id + '/infocenter') {
+      await page.goto(center.origin + center.pathname, { waitUntil: 'domcontentloaded', timeout: 20000 })
+    }
+  }
+  return wait(timeout)
+}
+
 const ranges = { private: '仅自己可见', friends: 'QQ好友可见', public: '所有人可见' }
 
 export async function prepare(page: Page, text: string, { visibility = 'public', files = [], video, stillAuthorized }: Options = {}) {
   page.setDefaultTimeout(10000)
-  const box = page.locator(composer).last()
+  const box = page.locator(composer).filter({ visible: true }).last()
   const editor = box.locator('[contenteditable="true"]:visible, textarea:visible')
   const audience = box.locator('a.audience')
   const read = () => editor.evaluate(el => (el instanceof HTMLTextAreaElement ? el.value : el instanceof HTMLElement ? el.innerText : '').replaceAll('\r\n', '\n'))
@@ -169,12 +194,17 @@ export async function withSpacePage(run: (page: Page, id: string) => Promise<Res
   try {
     const page = await sessionPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 20000 })
-    try {
-      await page.locator(composer).last().waitFor({ state: 'visible', timeout: 12000 })
-    } catch (error) {
-      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
+    const owner = account(page)
+    if (owner && expectedAccount() && owner !== expectedAccount()) return { status: 'account_mismatch', suffix: owner.slice(-4) }
+    if (!await ensureComposer(page)) {
       const login = await page.locator('#login_frame:visible, #login_div:visible').count()
-      return { status: login ? 'login_required' : 'composer_missing', personalSpace: !!account(page) }
+      const frames = await Promise.all(page.frames().map(async frame => ({
+        main: frame === page.mainFrame(),
+        posters: await frame.locator(composer).count().catch(() => 0),
+        visiblePosters: await frame.locator(composer).filter({ visible: true }).count().catch(() => 0),
+        editors: await frame.locator('textarea:visible, [contenteditable="true"]:visible').count().catch(() => 0)
+      })))
+      return { status: login ? 'login_required' : 'composer_missing', personalSpace: !!account(page), composerDiagnostics: frames }
     }
     const id = account(page)
     if (!id) throw Error('no personal space')

@@ -2,7 +2,7 @@ import { expectedAccount, profileName } from '../../core/profiles.js'
 import { join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openBrowser, sessionPage, landing, composer, account, withSession, home } from './qzone.js'
+import { openBrowser, sessionPage, landing, composer, account, withSession, home, ensureComposer } from './qzone.js'
 import type { Result } from '../../core/contracts.js'
 
 const owner = join(home, 'private-account')
@@ -48,12 +48,16 @@ async function scan(showLogin?: (page: import('playwright-core').Page) => Promis
   try {
     const page = await sessionPage(browser)
     await page.goto(landing, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    if (!showLogin) await page.bringToFront()
     if (showLogin && !account(page)) await showLogin(page)
     const deadline = Date.now() + 300000
+    const navigated = new WeakSet<import('playwright-core').Page>()
     while (!id && Date.now() < deadline) {
       if (!browser.pages().length) return { status: 'cancelled' }
       for (const tab of browser.pages()) {
-        if (!account(tab) || !await tab.locator(composer).last().isVisible().catch(() => false)) continue
+        if (!account(tab)) continue
+        if (!navigated.has(tab)) { navigated.add(tab); await ensureComposer(tab) }
+        if (!await tab.locator(composer).filter({ visible: true }).last().isVisible().catch(() => false)) continue
         await tab.waitForLoadState('load', { timeout: 8000 }).catch(() => {})
         await delay(2500)
         id = account(tab)

@@ -15,12 +15,16 @@ export async function authorize<T extends Task>(
     if (!await args.stillAuthorized?.()) return { status: 'schedule_unauthorized' }
     return action(args)
   }
-  const attachments = args.photos || (args.video ? [args.video] : [])
-  const target = tool === 'qzone_journal' ? undefined : { profile: profileName(), suffix: expectedAccount()?.slice(-4) }
-  const summary = JSON.stringify({ target, title: args.title, text: args.text?.slice(0, 180), attachments, taskId: args.taskId })
-  const choice = await chooseVisibility(prompt, names[tool] + '。请确认本次可见范围。建议值为' + scopes[args.visibility ?? 'public'] + '。\n' + summary)
+  const choice = await confirmPublication(prompt, tool, args)
   if (!('visibility' in choice)) return choice
   return { ...await action({ ...args, ...choice }), ...choice }
+}
+
+export async function confirmPublication(prompt: Confirmation, tool: Tool, args: Task) {
+  const attachments = args.photos || (args.video ? [args.video] : [])
+  const target = tool === 'qzone_journal' ? undefined : { profile: profileName(), suffix: expectedAccount()?.slice(-4) }
+  const summary = JSON.stringify({ target, title: args.title, text: args.text, attachments, taskId: args.taskId })
+  return chooseVisibility(prompt, names[tool] + '。请确认本次可见范围。建议值为' + scopes[args.visibility ?? 'public'] + '。\n' + summary)
 }
 
 export async function chooseVisibility(prompt: Confirmation, message: string): Promise<Result | { visibility: Visibility }> {

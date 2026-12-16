@@ -1,10 +1,11 @@
 import type { Page } from 'playwright-core'
-import { openBrowser, sessionPage, landing, composer, account } from './providers/playwright/qzone.js'
+import { openBrowser, sessionPage, landing, composer, account, ensureComposer } from './providers/playwright/qzone.js'
 
 import { checkLogin } from './providers/playwright/scan.js'
+import { expectedAccount } from './core/profiles.js'
 
 const current = await checkLogin()
-if (current.status === 'login_required') await interactiveLogin()
+if (current.status === 'login_required' || current.status === 'account_mismatch') await interactiveLogin()
 else {
   console.log('qzone_status', current)
   if (current.status === 'account_required') console.log('已有登录，无需扫码。请设置 QZONE_ACCOUNT 校验账号。')
@@ -27,13 +28,22 @@ async function interactiveLogin() {
       browser.once('close', () => resolve())
     })
     await page.goto(landing, { waitUntil: 'domcontentloaded' })
+    await page.bringToFront()
     let inSpace = false
+    let warned = false
+    const navigated = new WeakSet<Page>()
     while (browser.pages().length && !verified) {
       for (const tab of browser.pages()) {
         if (!account(tab)) continue
+        if (expectedAccount() && account(tab) !== expectedAccount()) {
+          if (!warned) console.log('当前登录账号与绑定账号不一致。请在专用窗口手动切换账号，绑定不会被覆盖，窗口将保持打开。')
+          warned = true
+          continue
+        }
         if (!inSpace) console.log('已进入个人空间，正在检查发表框。')
         inSpace = true
-        if (await tab.locator(composer).last().isVisible().catch(() => false)) {
+        if (!navigated.has(tab)) { navigated.add(tab); await ensureComposer(tab) }
+        if (await tab.locator(composer).filter({ visible: true }).last().isVisible().catch(() => false)) {
           await tab.waitForLoadState('load', { timeout: 8000 }).catch(() => {})
           await new Promise(resolve => setTimeout(resolve, 2500))
           verified = true

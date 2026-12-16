@@ -16,6 +16,78 @@ const { providers } = await import('./providers/index.js')
 const { browserLocation } = await import('./providers/playwright/qzone.js')
 test.after(() => rm(temp, { recursive: true, force: true }))
 
+test('status reports native form capability independently of an expired or pending QQ login', async () => {
+  for (const supported of [true, false]) {
+    for (const pending of [true, false]) {
+      const registry = localRegistry({ privateHost: true, env: { QZONE_ACCOUNT: '12345' },
+        confirmation: { supported: () => supported, choose: async () => assert.fail('status cannot request confirmation') },
+        provider: { ...providers,
+          pendingLogin: () => pending ? { status: 'waiting_for_scan' } : undefined,
+          withSession: async () => { assert.equal(pending, false); return { status: 'login_required' } },
+          publish: async () => assert.fail('status cannot publish')
+        }
+      })
+      assert.deepEqual(await registry.execute('qzone_status', {}), {
+        status: pending ? 'waiting_for_scan' : 'login_required', formSupported: supported
+      })
+    }
+  }
+})
+
+test('native confirmation precedes web fallback; cancellation and publish failures do not request web approval', async () => {
+  const env = { QZONE_ACCOUNT: '12345', QZONE_ALLOW_PUBLISH: '1' }
+  const args = { text: '原生确认完整正文' + '内容'.repeat(100), taskId: 'native-first', visibility: 'public', publish: true }
+  let sends = 0
+  let fallbacks = 0
+  let forms = 0
+  let choice: string | undefined = '仅自己可见'
+  let supported = true
+  let fail = false
+  let publishStatus = 'published'
+  const registry = localRegistry({ env, privateHost: true,
+    confirmation: { supported: () => supported, choose: async (message, choices) => {
+      forms++
+      assert.ok(message.includes(args.text))
+      assert.match(message, /2345/)
+      assert.match(message, /native-first/)
+      assert.deepEqual(choices, ['公开', 'QQ好友可见', '仅自己可见'])
+      if (fail) throw Error('unsupported mobile form')
+      return choice
+    } },
+    postApproval: async () => { fallbacks++; return { status: 'confirmation_required' } },
+    provider: { ...providers, publish: async input => {
+      sends++
+      assert.equal(input.visibility, 'private')
+      assert.equal(input.text, args.text)
+      return { status: publishStatus }
+    } }
+  })
+  assert.equal((await registry.execute('qzone_post', { ...args, publish: false })).status, 'preview')
+  assert.equal(forms, 0)
+  assert.deepEqual(await registry.execute('qzone_post', args), { status: 'published', visibility: 'private' })
+  assert.equal(sends, 1)
+  assert.equal(fallbacks, 0)
+  choice = undefined
+  assert.equal((await registry.execute('qzone_post', args)).status, 'cancelled')
+  assert.equal(fallbacks, 0)
+  assert.equal(sends, 1)
+  fail = true
+  assert.equal((await registry.execute('qzone_post', args)).status, 'confirmation_required')
+  assert.equal(fallbacks, 1)
+  supported = false
+  assert.equal((await registry.execute('qzone_post', args)).status, 'confirmation_required')
+  assert.equal(forms, 3)
+  assert.equal(fallbacks, 2)
+  assert.equal(sends, 1)
+  supported = true
+  fail = false
+  choice = '仅自己可见'
+  publishStatus = 'unknown'
+  assert.equal((await registry.execute('qzone_post', args)).status, 'unknown')
+  assert.equal(fallbacks, 2)
+  assert.equal(sends, 2)
+})
+
 test('phone confirmation authenticates owner, binds draft, and grants exactly one private MCP publish', async t => {
   const app = express()
   const listener = app.listen(0, '127.0.0.1')
@@ -65,7 +137,7 @@ test('phone confirmation authenticates owner, binds draft, and grants exactly on
   assert.equal((await run({ ...args, text: 'changed' })).status, 'approval_conflict')
   assert.equal((await run()).status, 'published')
   assert.equal(sends, 1)
-  assert.equal(forms, 0)
+  assert.equal(forms, 3)
   const again = await run()
   assert.equal(again.status, 'confirmation_required')
   assert.notEqual(again.approvalUrl, url)

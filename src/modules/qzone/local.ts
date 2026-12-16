@@ -4,7 +4,7 @@ import { registerSchedules, scheduledInput } from '../../core/schedules.js'
 import { profiles, expectedAccount } from '../../core/profiles.js'
 import { takePostConsent } from '../../core/consent.js'
 import { accountContext, withAccountLock } from '../../core/context.js'
-import { authorize } from '../../core/permission.js'
+import { authorize, confirmPublication } from '../../core/permission.js'
 import { postText, previewPost } from './post.js'
 import { z } from 'zod'
 import { mediaFiles } from './media.js'
@@ -55,17 +55,20 @@ export function localRegistry(options: LocalOptions = {}) {
     })
   }
   registry.define('qzone_status', {
-    description: '打开 QQ 空间检查发表框及账号。返回账号尾号和发布开关。',
+    description: '打开 QQ 空间检查发表框及账号。返回账号尾号、发布开关和客户端原生权限表单能力 formSupported；登录失效时仍报告表单能力。',
     inputSchema: accounts.fields, annotations: { readOnlyHint: true }
-  }, selected(async () => pending() ?? withAccountLock(() => provider.withSession(async ({ id }) => ({
-    status: !expectedAccount() ? 'account_required'
-      : id === expectedAccount() ? 'ready' : 'account_mismatch',
-    suffix: id.slice(-4), publishEnabled: enabled, formSupported: !!registry.confirmation.supported()
-  })))))
+  }, selected(async () => {
+    const result = await (pending() ?? withAccountLock(() => provider.withSession(async ({ id }) => ({
+      status: !expectedAccount() ? 'account_required'
+        : id === expectedAccount() ? 'ready' : 'account_mismatch',
+      suffix: id.slice(-4), publishEnabled: enabled
+    }))))
+    return { ...result, formSupported: !!registry.confirmation.supported() }
+  }))
 
   registry.define('qzone_post', {
     description: mode + '默认仅本地预览。用户已授权时才传 publish=true，预览建议公开。可选 photos 或 video，选入后文件可能立即上传。禁止同步签名。每次计划使用固定唯一 taskId，重试沿用原值。unknown 必须人工核对，不得换 ID 重发。' +
-      (options.postApproval ? '返回 approvalUrl 时展示为链接，等待用户在手机浏览器确认后按完全相同的参数继续一次。禁止索取确认密钥或自行打开链接代替用户确认。' : ''),
+      (options.postApproval ? '优先在客户端原生权限表单中确认，取消即停止；客户端不支持或表单失败才返回备用 approvalUrl，展示为链接，等待用户在手机浏览器确认后按完全相同的参数继续一次。禁止索取确认密钥或自行打开链接代替用户确认。' : ''),
     inputSchema: {
       ...accounts.fields,
       text: postText,
@@ -88,16 +91,21 @@ export function localRegistry(options: LocalOptions = {}) {
       text: args.text, taskId: args.taskId, visibility: args.visibility ?? 'public'
     }, args.photos?.length, !!args.video)
     if (privateHost && !scheduled) {
-      // Some hosts advertise elicitation but cannot display it on mobile.
       if (await takePostConsent(args)) {
         return { ...await provider.publish({ ...args, files }), visibility: args.visibility }
       }
+      const choice = await confirmPublication(registry.confirmation, 'qzone_post', args)
+      if ('visibility' in choice) {
+        return { ...await provider.publish({ ...args, ...choice, files }), ...choice }
+      }
+      // A rejected/cancelled native confirmation must never open another approval path.
+      if (choice.status !== 'confirmation_required') return choice
       if (options.postApproval) {
         const review = await options.postApproval(args)
         if (review) return review
         return { ...await provider.publish({ ...args, files }), visibility: args.visibility }
       }
-      if (!registry.confirmation.supported()) return {
+      return {
         status: 'confirmation_required',
         message: '当前客户端不支持权限表单。执行端可启用手机确认页，或核对账号、正文、taskId 和可见范围后运行 approve-post，随后原样重试。'
       }
