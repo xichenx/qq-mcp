@@ -1,6 +1,6 @@
 {
   "name": "@xichenx/qq-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Self-hosted MCP server and CLI for personal QQ Space automation",
   "repository": {
     "type": "git",
