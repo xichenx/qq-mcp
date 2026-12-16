@@ -1,6 +1,44 @@
 # QQ MCP
 
-面向个人 QQ 空间的 MCP 服务。支持 stdio 和 Streamable HTTP，同一组工具可供交互式 Agent 与定时任务使用。调用端无需安装 Codex 或 Computer Use。执行端通过 Playwright 操作 QQ 空间网页，原生手帐通过 ADB 操作手机 QQ。项目未接入腾讯开放平台。
+QQ MCP 是面向个人 QQ 空间的 TypeScript MCP Server，也提供命令行工具。你可以让 Agent 预览和发布说说、管理定时任务，也可以按需开启日志、相册和好友互动等能力。
+
+## 项目架构
+
+Agent 负责接收指令，运行 QQ MCP 的主机负责保存登录会话、核验授权和操作 QQ 空间。手机可以作为调用端。要让电脑关机后依然能执行任务，可以把服务部署在[常在线的 NAS 或服务器](docs/self-host.md)。
+
+```mermaid
+flowchart TD
+    local["本地 Agent"] -->|stdio| mcp["MCP Server"]
+    remote["远程 Agent / 手机插件"] -->|Streamable HTTP 或私有隧道| mcp
+    mcp --> core["共享业务逻辑 · 账号校验、权限确认、任务防重"]
+    cli["命令行 CLI"] --> core
+    jobs["内置定时调度器"] --> core
+    core --> web["Playwright + Chrome"]
+    core --> mobile["ADB + Android 真机"]
+    web --> space["QQ 空间网页 · 说说、日志、相册、互动"]
+    mobile --> journal["手机 QQ · 手帐准备"]
+```
+
+- **本地接入**只需一个 Node.js 进程。MCP 和 CLI 共用业务逻辑，调用端无需安装 Codex 或 Computer Use。网页操作依赖浏览器，只有原生手帐需要 Android 设备。
+- **即时发布**默认关闭。启用后需确认账号、正文和可见范围。不同 QQ 账号使用独立浏览器资料，扫码账号与绑定不符时会阻止发布。
+- **定时发布**可交给外部调度器触发，也可使用远程服务的内置调度器。创建时确认一次，修改账号或可见范围需重新授权。执行时主机需在线、登录及授权需有效。
+
+项目未接入腾讯开放平台。QQ 网页改版可能影响自动化操作。开发者可参阅[架构与扩展](docs/architecture.md)和[工具与 CLI 对照表](docs/capabilities.md)。
+
+## 支持的 Agent 平台
+
+下表列出自定义 MCP 接入方式和已验证的范围。接入无需等待插件市场上架，具体可用功能取决于客户端的传输方式和确认能力。
+
+| Agent 平台 | 推荐入口 | 接入与验证情况 |
+| --- | --- | --- |
+| Codex | 本地 stdio · `posts` | 已在电脑端调通。下方提供 TOML 配置 |
+| Claude Code | 本地 stdio · `posts` | 下方提供 JSON 配置，尚未单独验证真实发布 |
+| ChatGPT 网页端 | [私有 MCP 隧道](docs/agent-integration.md) · `private` | 已验证自定义插件接入和文字预览 |
+| ChatGPT iPhone 客户端 | [聊天内确认卡片](docs/mobile-approval.md) · `private` 或 `posts` | 已实测在同账号手机端选择“仅自己可见”、发布文字说说并核对成功回执 |
+| WorkBuddy 桌面端 / Android | 执行电脑上的本地 MCP · `private` | 已从 Android 调用电脑端工具。[每日定时授权](docs/daily-schedules.md)已实现，持久授权自动发布尚未完成真机复测 |
+| 其他 MCP 客户端 | [本地 stdio](#普通-agent) 或 [Streamable HTTP](#远程-agent) | 可按协议接入，需分别验证鉴权、工具发现和写入确认 |
+
+**只想在电脑上发说说**，直接使用下面的精简配置。**想从手机操作**，先看[个人插件快速使用](#个人插件快速使用)。**想让服务自己定时发布**，参阅[手机定时管理](docs/remote-schedules.md)。
 
 ## 只发说说，最快接入
 
@@ -39,7 +77,7 @@ QZONE_ALLOW_PUBLISH = "1"
 1. “用 QQ 登录空间，查询登录进度并核对账号。” 首次登录需用手机 QQ 扫描电脑上的二维码。后续优先复用会话，失效时再扫码。
 2. “预览一条仅自己可见的说说，正文是早安，任务 ID 为 demo-001，不发布。” 核对后再要求发布并在权限表单选择可见范围。若客户端不支持表单，纯文字可用[终端单次授权](docs/agent-integration.md)确认。
 
-单账号只提供 `qzone_login`、`qzone_login_status`、`qzone_status` 和 `qzone_post`。预览使用 `qzone_post` 的 `publish=false`。多账号另提供 `qzone_accounts`。需要定时发布请看[本地授权与定时执行](docs/cli.md)或[手机定时管理](docs/remote-schedules.md)，执行主机需要在任务执行时在线。
+`posts` 单账号默认只提供 `qzone_login`、`qzone_login_status`、`qzone_status` 和 `qzone_post`。预览使用 `qzone_post` 的 `publish=false`。多账号另提供 `qzone_accounts`。需要定时发布请看[本地授权与定时执行](docs/cli.md)或[手机定时管理](docs/remote-schedules.md)，执行主机需要在任务执行时在线。
 
 ## 其他使用方式
 
@@ -87,18 +125,25 @@ WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md
 
 ### 个人插件快速使用
 
-iOS ChatGPT 等客户端无法完成权限表单时，可启用[手机单次确认页](docs/mobile-approval.md)。机主在手机浏览器核对账号、正文和范围后授权，返回对话继续发布。普通发布与每日任务授权分别管理。
+先在执行机运行 `npm ci`。按[个人 ChatGPT 插件接入指南](docs/agent-integration.md#个人-chatgpt-插件)配置仅本人可访问的私有 MCP 隧道，由隧道启动 `node server.js private`。只需要说说功能时可改用 `node server.js posts`。
 
-运行 `node server.js private`（先执行 `npm ci`），或将此命令接入仅本人可访问的私有 MCP 隧道。在 ChatGPT 网页端添加后，同账号手机可从「自定义 → 插件 → 已安装」试用。不同账号及宿主的平台支持可能不同。
+要在聊天内确认并发布纯文字说说，在执行进程中设置 `QZONE_CHATGPT_UI=1` 和 `QZONE_ALLOW_PUBLISH=1`。卡片通过现有 MCP 连接加载，无需额外部署确认网页。
+
+首次使用时，在 ChatGPT 网页端添加插件，再用同一账号在手机端进入「自定义 → 插件 → 已安装」。修改配置后，重启服务，在插件设置中点击 **Refresh tools** 并开启新对话。
 
 1. 已登录时可直接使用工具。需要登录时调用 `qzone_login`，服务先在后台检查原有会话。
 2. 用 `qzone_login_status` 查询进度。`checking_session` 时等待，`ready` 时可直接使用，只有 `waiting_for_scan` 才需用手机 QQ 扫电脑上的官方二维码。用 `qzone_status` 核对当前登录、账号尾号和发布开关。
-3. 先调用 `qzone_post_preview` 核对正文和可见范围。真实发送使用 `qzone_post`，需要显式启用发布并确认权限。定时执行使用独立入口。
+3. 先调用 `qzone_post_preview` 核对正文和可见范围。使用 `posts` 时改用 `qzone_post` 并传入 `publish=false`。
+4. 即时发布可通过 `qzone_post` 的原生 MCP 表单确认。客户端不支持表单时，让 Agent 调用 `qzone_post_review`，在卡片中核对账号和正文，选择可见范围并点击“确认并发布一次”。以卡片返回的 `published` 为成功依据。卡片无法显示时可使用[备用确认页](docs/mobile-approval.md)。
 
-私有模式包含下面的普通工具和三个附加工具。有关部署、权限和登录失败处理，参阅[跨平台接入指南](docs/agent-integration.md)。
+## 工具与实测范围
+
+下表汇总不同入口的主要工具。实际可用工具取决于启动入口、功能开关和授权范围，详见[跨平台接入指南](docs/agent-integration.md)。
 
 | 工具 | 用途 | 实测范围 |
 | --- | --- | --- |
+| qzone_post_review | 在 ChatGPT 聊天内核对文字说说，选择可见范围并确认 | iPhone 实测私密发布，卡片返回 `published` |
+| qzone_scheduled_post | 私有入口执行已获持久授权的每日说说任务 | 本地自动化测试 |
 | qzone_schedule_create | 远程定时草稿，手机选择账号和范围后启用 | 隔离环境 MCP 与确认页测试 |
 | qzone_schedule_list | 查看计划、最近结果和管理入口 | OAuth 权限隔离测试 |
 | qzone_schedule_authorize | 普通入口创建或修改定时授权 | 表单确认后返回 scheduleId |
@@ -244,7 +289,7 @@ Android 执行机需 Python 3、sh、JDK 17、Android SDK Platform 36 和 Build 
 
 ## 结果处理
 
-- preview 只预览。confirmation_required 需要支持 MCP 表单的客户端。cancelled 表示未批准。
+- `preview` 只表示预览。`confirmation_required` 表示仍需确认，请根据入口使用原生表单、聊天内卡片或备用确认方式。`cancelled` 表示未批准。
 - disabled 表示服务开关关闭或未配置 Android 序列号。account_required、account_mismatch、login_required 分别表示缺少 QQ 号、账号不符和需要登录。
 - prepared 与 already_prepared 只表示手机手帐准备就绪或已有准备记录。published 与 already_published 表示检测到发表结果或已有成功记录。
 - 说说点击发表后若即时列表未确认，服务会刷新页面只读复查。仅当本人账号、完整正文、新动态 ID 和发布时间均匹配时确认成功，仍会核验附件及私密标识。此过程不会再次点击发表。
