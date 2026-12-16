@@ -78,18 +78,33 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
   if (!label) throw Error('invalid visibility')
   await editor.click()
   await audience.waitFor()
-  if ((await read()).trim() || await media.count()) throw Error('existing draft')
+  // QQ can restore a text draft after the privacy menu opens. Only reuse
+  // identical plain text, without attachments or embedded mentions.
+  const inspectDraft = async () => {
+    const current = await read()
+    if (await media.count() || (current.trim() && (current !== text ||
+      await editor.locator('a,img,video,[contenteditable=false]').count()))) throw Error('existing draft')
+    return current
+  }
+  await inspectDraft()
   if ((await audience.innerText()).trim() !== label) {
-    await audience.hover()
     const choice = page.locator('span.icon-txt:visible').filter({ hasText: new RegExp('^' + label + '$') })
-    // QQ mounts the hover menu asynchronously. Clicking immediately can close it.
-    try {
-      await choice.waitFor({ state: 'visible', timeout: 1500 })
-    } catch (error) {
-      if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
-      await audience.click()
+    // The composer can appear before QQ attaches the mouseenter handler.
+    // Re-enter the trigger if the first hover was lost. Clicking a late menu toggles it closed.
+    for (const timeout of [1500, 3000, 4500]) {
+      if (await choice.isVisible()) break
+      await editor.hover()
+      await audience.hover()
+      try {
+        await choice.waitFor({ state: 'visible', timeout })
+        break
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== 'TimeoutError') throw error
+      }
     }
+    if (!await choice.isVisible()) await audience.click()
     await choice.click()
+    await audience.filter({ hasText: new RegExp('^' + label + '$') }).waitFor({ timeout: 3000 })
     await editor.click()
   }
   async function guard() {
@@ -102,8 +117,7 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
     }
   }
   await guard()
-  if ((await read()).trim()) throw Error('existing draft')
-  await editor.fill(text)
+  if (await inspectDraft() !== text) await editor.fill(text)
   const button = box.locator('a.btn-post').filter({ hasText: /^发\s*表$/ })
   const matching = (nodes: Element[], value: string) => nodes.filter(node =>
     node instanceof HTMLElement && node.innerText.trim() === value && node.getClientRects().length).length
@@ -135,6 +149,7 @@ export async function prepare(page: Page, text: string, { visibility = 'public',
       }
       const input = box.locator(video ? 'input[accept*="video"]' : 'input[accept*="image"]')
       await guard()
+      if (await inspectDraft() !== text) throw Error('content mismatch')
       await input.setInputFiles(files)
       await (video ? clip : photos.nth(files.length - 1)).waitFor({ timeout: 30000 })
       await box.getByText(/正在上传|上传中/).filter({ visible: true }).first().waitFor({ state: 'hidden', timeout: 30000 })

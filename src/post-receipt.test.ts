@@ -47,13 +47,13 @@ test('post timeout reloads once and verifies fresh card without a second click',
   assert.equal(clicks, 1)
 })
 
-test('private audience waits for the asynchronously mounted hover menu', async t => {
+for (const missed of [0, 1]) test('private audience waits for the hover menu after missed events: ' + missed, async t => {
   const browser = await chromium.launch(browserLocation())
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.setContent(`<div id="QM_Mood_Poster_Inner">
     <div contenteditable="true"></div>
-    <a class="audience" onmouseenter="window.timer=setTimeout(()=>{document.querySelector('.menu').style.display='block'},200)"
+    <a class="audience" onmouseenter="if ((window.enters=(window.enters||0)+1)<=${missed}) return;window.timer=setTimeout(()=>{document.querySelector('.menu').style.display='block'},200)"
       onclick="clearTimeout(window.timer);document.querySelector('.menu').style.display='none'">所有人可见</a>
     <div class="menu" style="display:none"><span class="icon-txt"
       onclick="document.querySelector('.audience').innerText=this.innerText">仅自己可见</span></div>
@@ -61,4 +61,8 @@ test('private audience waits for the asynchronously mounted hover menu', async t
     <a class="btn-post">发表</a></div>`)
   await prepare(page, 'asynchronous menu', { visibility: 'private' })
   assert.equal(await page.locator('a.audience').innerText(), '仅自己可见')
+  await prepare(page, 'asynchronous menu', { visibility: 'private' })
+  await assert.rejects(prepare(page, 'different', { visibility: 'private' }), /existing draft/)
+  await page.locator('[contenteditable]').evaluate(el => el.innerHTML = '<a>asynchronous menu</a>')
+  await assert.rejects(prepare(page, 'asynchronous menu', { visibility: 'private' }), /existing draft/)
 })

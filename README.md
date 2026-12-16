@@ -127,14 +127,14 @@ WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md
 
 先在执行机运行 `npm ci`。按[个人 ChatGPT 插件接入指南](docs/agent-integration.md#个人-chatgpt-插件)配置仅本人可访问的私有 MCP 隧道，由隧道启动 `node server.js private`。只需要说说功能时可改用 `node server.js posts`。
 
-要在聊天内确认并发布纯文字说说，在执行进程中设置 `QZONE_CHATGPT_UI=1` 和 `QZONE_ALLOW_PUBLISH=1`。卡片通过现有 MCP 连接加载，无需额外部署确认网页。
+要在聊天内编辑和确认图文说说，在执行进程中设置 `QZONE_CHATGPT_UI=1` 和 `QZONE_ALLOW_PUBLISH=1`。卡片通过现有 MCP 连接加载，无需额外部署确认网页。
 
 首次使用时，在 ChatGPT 网页端添加插件，再用同一账号在手机端进入「自定义 → 插件 → 已安装」。修改配置后，重启服务，在插件设置中点击 **Refresh tools** 并开启新对话。
 
 1. 已登录时可直接使用工具。需要登录时调用 `qzone_login`，服务先在后台检查原有会话。
 2. 用 `qzone_login_status` 查询进度。`checking_session` 时等待，`ready` 时可直接使用，只有 `waiting_for_scan` 才需用手机 QQ 扫电脑上的官方二维码。用 `qzone_status` 核对当前登录、账号尾号和发布开关。
 3. 先调用 `qzone_post_preview` 核对正文和可见范围。使用 `posts` 时改用 `qzone_post` 并传入 `publish=false`。
-4. 即时发布可通过 `qzone_post` 的原生 MCP 表单确认。客户端不支持表单时，让 Agent 调用 `qzone_post_review`，在卡片中核对账号和正文，选择可见范围并点击“确认并发布一次”。以卡片返回的 `published` 为成功依据。卡片无法显示时可使用[备用确认页](docs/mobile-approval.md)。
+4. 即时发布可通过 `qzone_post` 的原生 MCP 表单确认。客户端不支持表单时，让 Agent 调用 `qzone_post_review`，在卡片中核对账号，点击“编辑图文”修改正文和配图，再点“预览说说”。选择可见范围并点击“确认发布”。断线后点“查询回执”，不要另发一条。[图片限制与备用确认方式](docs/mobile-approval.md)。
 
 ## 工具与实测范围
 
@@ -142,7 +142,8 @@ WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md
 
 | 工具 | 用途 | 实测范围 |
 | --- | --- | --- |
-| qzone_post_review | 在 ChatGPT 聊天内核对文字说说，选择可见范围并确认 | iPhone 实测私密发布，卡片返回 `published` |
+| qzone_post_review | 在聊天内编辑正文和最多 9 张照片，预览并确认权限 | iPhone ChatGPT 实测编辑正文、选入 3 张执行机图片并私密发布，已核对回执与空间动态。未验证 iOS 系统相册选图 |
+| qzone_post_receipt | 按账号、任务 ID 只读核对发布记录 | 模拟断线与跨进程查询 |
 | qzone_scheduled_post | 私有入口执行已获持久授权的每日说说任务 | 本地自动化测试 |
 | qzone_schedule_create | 远程定时草稿，手机选择账号和范围后启用 | 隔离环境 MCP 与确认页测试 |
 | qzone_schedule_list | 查看计划、最近结果和管理入口 | OAuth 权限隔离测试 |

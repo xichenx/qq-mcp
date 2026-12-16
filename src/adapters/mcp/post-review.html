@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发布预览</title>
+<style>
+:root{color-scheme:light dark;--ink:#201f2c;--dim:#706e7f;--line:#e6e5ed;--tint:#f6f6fa;--brand:#5142be;--mint:#f0eeff;--solid:#29253e;--on:#fff;--danger:#b03732}
+@media(prefers-color-scheme:dark){:root{--ink:#f0f5ef;--dim:#acb7b0;--line:#363f39;--tint:#252e29;--brand:#c5baff;--mint:#312b51;--solid:#d0c7ff;--on:#102b20;--danger:#ffa299}}
+*{box-sizing:border-box}
+body{font:14px/1.55 system-ui,sans-serif;color:var(--ink);margin:0 auto;padding:0 clamp(16px,4.8vw,24px);max-width:620px;overflow-wrap:anywhere}
+main{padding-block:24px 30px}
+header,.row,footer,button{display:flex;align-items:center;gap:9px}
+header{margin-bottom:16px}
+h1{font-size:16px;margin:0;font-weight:650}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mark{display:grid;place-items:center;flex:none}
+small,#status{display:block;font-size:12px;color:var(--dim)}
+button,textarea,select{font:inherit;color:inherit}
+button,summary{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{border:0;border-radius:100px;padding:0 15px;background:var(--tint);font-weight:550;min-height:42px;justify-content:center;transition:background .15s,transform .15s}
+button:enabled:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#edit,#lookup{margin-left:auto;color:var(--brand);font-size:13px;min-height:38px;padding:0 13px;background:var(--mint);gap:6px}
+#edit svg{width:15px;height:15px}
+#choices{display:flex;gap:8px;overflow:auto;padding:6px 0}
+#choices button{position:relative;flex:0 0 calc((100% - 16px)/3);min-width:0;padding:0;border-radius:12px;overflow:hidden;aspect-ratio:1}
+#choices button:after{content:"+";position:absolute;right:5px;bottom:5px;background:white;color:#29253e;border-radius:50%;width:22px;line-height:22px;font-size:18px}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:hidden;border-radius:16px}
+#grid button{padding:0;border-radius:0;overflow:hidden;position:relative;aspect-ratio:1;min-height:0;min-width:0}
+#grid.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#grid.single{grid-template-columns:1fr}
+#grid.single button{aspect-ratio:auto}
+#grid.triptych{grid-template-columns:1.75fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));aspect-ratio:1.68}
+#grid.triptych button{aspect-ratio:auto}
+#grid.triptych button:first-child{grid-row:span 2}
+img{width:100%;height:100%;display:block;object-fit:cover}
+#choices img,#grid:not(.single) img{position:absolute;inset:0}
+.single img,#large{max-height:360px;object-fit:contain}
+#zoom{width:100%;padding:0;background:var(--tint);border-radius:14px;overflow:hidden}
+#large{max-height:65vh}
+#text,textarea{white-space:pre-wrap;font-size:16px;line-height:1.65;margin:0}
+#text{padding:14px 0 18px}
+textarea{display:block;border:0;background:transparent;width:100%;padding:0;resize:vertical;min-height:80px}
+#editor{padding:13px 14px 8px;background:var(--tint);border-radius:14px;margin-bottom:14px}
+#editor:focus-within{box-shadow:inset 0 0 0 1px var(--brand)}
+textarea:focus{outline:none}
+#count{text-align:right;font-variant-numeric:tabular-nums}
+body.editing #grid{border-radius:0;gap:7px}
+body.editing #grid button{border-radius:12px}
+body.editing #grid button:after{content:attr(data-number);position:absolute;right:6px;top:6px;background:#1018109c;color:#fff;font-size:12px;border-radius:50%;width:22px;line-height:22px}
+body.editing #grid .picked{outline:3px solid var(--brand);outline-offset:-3px}
+body.editing #grid .picked:after{background:var(--solid);color:var(--on)}
+#actions{gap:6px;margin:12px 0 8px;flex-wrap:wrap}
+#actions button{font-size:13px;padding:0 10px;min-height:40px}
+#add{color:var(--brand);margin-right:auto}
+#remove{color:var(--danger)}
+#hint{line-height:1.65}
+details{flex:1;min-width:0}
+
+summary{list-style:none;cursor:pointer;display:block}
+summary::-webkit-details-marker{display:none}
+#profile{display:inline-block;max-width:65%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}
+#task{font-size:11px;margin-top:5px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{width:100%;font-size:12px;color:var(--dim);padding:0;margin-bottom:8px}
+.audience{display:grid;grid-template-columns:1.22fr 1fr .8fr;gap:5px}
+.audience label{position:relative}
+.audience span{display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--line);border-radius:12px;height:44px;font-size:13px;font-weight:550;white-space:nowrap}
+.audience svg{width:16px;height:16px}
+.audience input{opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer}
+.audience input:checked+span{border-color:var(--brand);color:var(--brand);background:var(--mint)}
+.audience input:focus-visible+span{outline:2px solid var(--brand)}
+@media(max-width:300px){.audience svg{display:none}}
+#library{margin:8px 0 14px}
+#details{font-variant-numeric:tabular-nums}
+.mark{width:40px;height:40px;border-radius:50%;overflow:hidden;background:#c9cffb}
+.mark svg{width:100%;height:100%;stroke:none}
+#edit{color:var(--ink);background:var(--tint)}
+#text{font-size:17px;line-height:1.55;font-weight:500;letter-spacing:0}
+#grid[hidden]+#text{padding:14px 16px;background:linear-gradient(115deg,var(--mint),var(--tint));border-radius:16px;margin-bottom:16px}
+footer{gap:10px;margin-top:16px}
+footer button{height:46px;font-size:15px;border-radius:14px}
+#cancel{width:26%;color:var(--dim)}
+#confirm{background:var(--solid);color:var(--on);flex:1}
+#confirm:disabled{background:var(--tint);color:var(--dim);opacity:1;box-shadow:inset 0 0 0 1px var(--line)}
+#status{margin:12px 0 0;text-align:center;font-size:13px}
+#status:empty{display:none}
+#status.ok{color:var(--brand);background:var(--mint);padding:12px;border-radius:12px}
+#lookup{margin:10px auto 0}
+[hidden]{display:none!important}
+</style>
+<main>
+<header>
+  <span class="mark"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9488ef"/><stop offset="1" stop-color="#ffd6bb"/></linearGradient></defs><path fill="url(#sky)" d="M0 0h40v40H0z"/><circle fill="#fff2cc" cx="26" cy="14" r="6"/><path fill="#7764bc" d="M0 26 13 14 40 34V40H0Z"/><path fill="#403580" d="M0 37 31 19 40 25V40H0Z"/></svg></span>
+  <details><summary><h1>发布预览</h1><small><span id="profile"></span><span id="details">加载中…</span> ⌄</small></summary><small id="task"></small></details>
+  <button id="edit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg><span>编辑图文</span></button>
+</header>
+<div id="editor" hidden>
+  <textarea maxlength="2000" aria-label="说说正文" placeholder="写下想分享的内容…" rows="3"></textarea>
+  <small id="count"></small>
+</div>
+<button id="zoom" aria-label="关闭大图" hidden><img id="large" alt="配图预览"></button>
+<div id="grid" hidden></div>
+<div id="text" hidden></div>
+<div id="library" hidden><small>待选图片 · 点按添加</small><div id="choices"></div></div>
+<div id="controls" hidden>
+  <div id="actions" class="row">
+    <input type="file" multiple accept="image/*" hidden>
+    <button id="add">＋ 添加照片</button>
+    <button id="left">前移</button><button id="right">后移</button><button id="remove">删除</button>
+  </div>
+  <small id="hint">点选图片可排序或删除，相册照片将转为 JPEG。</small>
+</div>
+<form>
+  <fieldset disabled>
+    <legend>谁可以看<span id="selection" style="float:right"></span></legend>
+    <div class="audience">
+      <label><input type="radio" name="visibility" value="private" required><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg>仅自己可见</span></label>
+      <label><input type="radio" name="visibility" value="friends"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0M16 5a4 4 0 0 1 0 7M18 14q4 1 4 6"/></svg>好友可见</span></label>
+      <label><input type="radio" name="visibility" value="public"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>公开</span></label>
+    </div>
+  </fieldset>
+  <footer><button id="cancel" type="button" disabled>取消</button><button id="confirm" type="submit" disabled>确认发布</button></footer>
+</form>
+<p id="status" role="status" aria-live="polite">正在核对任务…</p>
+<button type="button" id="lookup" hidden>查询回执</button>
+</main>
+<!--widget-->
+</html>

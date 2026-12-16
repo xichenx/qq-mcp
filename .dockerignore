@@ -4,4 +4,6 @@
 !tsconfig.json
 !server.js
 !src/
-!src/*.ts
+!src/**
+!scripts/
+!scripts/build-ui.mjs
