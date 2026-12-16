@@ -5,10 +5,11 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts/build-ui.mjs ./scripts/build-ui.mjs
-RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+RUN npm run build && find dist -name "*.test.js" -delete && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-alpine
-RUN apk add --no-cache chromium font-noto-cjk && mkdir -p /home/node/.qq-mcp && chown node:node /home/node/.qq-mcp && chmod 700 /home/node/.qq-mcp
+LABEL org.opencontainers.image.source="https://github.com/xichenx/qq-mcp"
+RUN apk add --no-cache chromium font-wqy-zenhei && mkdir -p /home/node/.qq-mcp && chown node:node /home/node/.qq-mcp && chmod 700 /home/node/.qq-mcp
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

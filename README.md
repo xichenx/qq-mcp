@@ -87,7 +87,7 @@ QZONE_ALLOW_PUBLISH = "1"
 
 ### NAS / Docker 自托管
 
-希望 Mac 关机后继续从手机调用，可在常在线主机部署 [个人远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
+支持从源码构建，或在镜像发布后通过 Compose 拉取 GHCR 的 Linux amd64 / arm64 镜像。希望 Mac 关机后继续从手机调用，可在常在线主机部署 [个人远程服务](docs/self-host.md)。需要 HTTPS 和外部 OAuth 服务，默认只预览。启用文字发布后，可通过手机浏览器或管理员终端逐次确认。
 
 ### 好友动态、点赞、评论和转发（实验性）
 
@@ -167,6 +167,8 @@ WorkBuddy 本地 MCP 也支持[每日任务持久授权](docs/daily-schedules.md
 | qzone_journal | 手机 QQ 原生手帐，空白模板加一个文字块 | Android 真机分步验证到私密确认页，工具不点击发表 |
 
 ## 构建与开发
+
+维护者请参阅[发布指南和架构图](docs/publishing.md)，了解版本 PR、GitHub Releases、npm 和 Docker 首发配置和失败恢复。
 
 参阅[架构与扩展](docs/architecture.md)和[工具与 CLI 对照表](docs/capabilities.md)。
 

@@ -1,7 +1,24 @@
 {
-  "name": "qq-mcp",
+  "name": "@xichenx/qq-mcp",
   "version": "0.2.0",
-  "private": true,
+  "description": "Self-hosted MCP server and CLI for personal QQ Space automation",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xichenx/qq-mcp.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "server.js",
+    "dist/**/*.js",
+    "!dist/**/*.test.js",
+    "dist/adapters/mcp/post-review.html",
+    "android/journal.py",
+    "android/JournalInput.java",
+    "android/build.sh"
+  ],
   "type": "module",
   "scripts": {
     "start": "node server.js",
@@ -14,7 +31,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepare": "npm run build",
     "preview": "node dist/preview.js",
-    "preview-http": "node dist/preview-http.js"
+    "preview-http": "node dist/preview-http.js",
+    "verify:package": "node scripts/verify-package.mjs"
   },
   "engines": {
     "node": ">=20"

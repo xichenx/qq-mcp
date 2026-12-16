@@ -1,0 +1,121 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  # Recovery only. Select the existing release tag, never an arbitrary branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qq-mcp-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: verify
+    if: github.repository == 'xichenx/qq-mcp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      publish: ${{ steps.assets.outputs.publish }}
+    steps:
+      - name: Open version PR or create GitHub Release
+        id: please
+        if: github.event_name == 'push'
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'workflow_dispatch' || steps.please.outputs.release_created == 'true'
+        with:
+          name: qq-mcp-${{ github.sha }}
+      - name: Verify release tag and attach tested assets
+        id: assets
+        if: github.event_name == 'workflow_dispatch' || steps.please.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          CREATED_TAG: ${{ steps.please.outputs.tag_name }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == "refs/tags/$TAG" ]] || { echo "Select an existing release tag"; exit 1; }
+          else
+            [[ "$CREATED_TAG" == "$TAG" ]] || { echo "Release tag mismatch"; exit 1; }
+          fi
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]] || { echo "Release commit mismatch"; exit 1; }
+          [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]] || { echo "Expected a stable release"; exit 1; }
+          file="xichenx-qq-mcp-${TAG#v}.tgz"
+          echo "$DIGEST  $file" | shasum -a 256 -c
+          shasum -a 256 -c SHA256SUMS
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          for asset in "$file" SHA256SUMS; do
+            if grep -Fxq "$asset" <<< "$assets"; then
+              gh release download "$TAG" --pattern "$asset" --dir "$RUNNER_TEMP/existing"
+              cmp "$asset" "$RUNNER_TEMP/existing/$asset"
+            else
+              gh release upload "$TAG" "$asset"
+            fi
+          done
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+
+  npm:
+    needs: [verify, release]
+    if: needs.release.outputs.publish == 'true'
+    environment: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: qq-mcp-${{ github.sha }}
+      - name: Publish tarball with npm trusted publishing
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          version="${TAG#v}"
+          file="xichenx-qq-mcp-$version.tgz"
+          echo "$DIGEST  $file" | shasum -a 256 -c
+          expected="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+          url="https://registry.npmjs.org/@xichenx%2fqq-mcp/$version"
+          code="$(curl -sS --retry 3 -o info.json -w '%{http_code}' "$url")"
+          case "$code" in
+            200) echo "Version exists, verifying integrity only" ;;
+            404) npm publish "./$file" --access public --ignore-scripts
+                 curl -fsS --retry 5 --retry-all-errors -o info.json "$url" ;;
+            *) echo "Registry returned $code"; exit 1 ;;
+          esac
+          [[ "$(jq -r .dist.integrity info.json)" == "$expected" ]] || { echo "npm integrity mismatch"; exit 1; }
+          echo "Verified @xichenx/qq-mcp@$version" >> "$GITHUB_STEP_SUMMARY"
+
+  docker:
+    needs: [verify, release]
+    if: needs.release.outputs.publish == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ needs.verify.outputs.tag }}
+    secrets:
+      dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}

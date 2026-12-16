@@ -1,0 +1,58 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    outputs:
+      tag:
+        value: ${{ jobs.verify.outputs.tag }}
+      digest:
+        value: ${{ jobs.verify.outputs.digest }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.pack.outputs.tag }}
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Test with runner Chrome and simulated Android
+        run: |
+          export QZONE_BROWSER_PATH="$(command -v google-chrome)"
+          test -x "$QZONE_BROWSER_PATH"
+          node --test --test-concurrency=2 dist/*.test.js
+          python3 -B android/test_journal.py
+      - id: pack
+        name: Pack, install and test the npm tarball
+        run: |
+          npm run verify:package
+          tag="v$(node -p 'require("./package.json").version')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "digest=$(cut -d ' ' -f1 "release-artifacts/$tag/SHA256SUMS")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qq-mcp-${{ github.sha }}
+          path: release-artifacts/${{ steps.pack.outputs.tag }}/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  docker-check:
+    # Release performs the native builds separately once a version is confirmed.
+    if: github.event_name == 'pull_request' || github.workflow == 'CI'
+    uses: ./.github/workflows/docker.yml

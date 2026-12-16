@@ -27,10 +27,32 @@ cp -n .env.example .env
 
 外部服务负责用户登录、授权和签发 OAuth 访问令牌。需签发 RS256 或 ES256、typ 为 at+jwt 的 JWT，包含 exp、iss、aud、sub、client_id 及空格分隔的 scope。所有调用需要 qzone.preview。只有再授予 qzone.publish 且打开发布开关才会看到 qzone_status 和 qzone_post。不能用 ID Token 或普通 API Key 替代。OAuth 身份与 QQ 登录是两件事。
 
-## 2. 构建与接入
+## 2. 启动与接入
+
+**拉取预构建镜像**。使用 Docker Compose 2.24.4 或更高版本。取同一版本的 `compose.yaml`、`compose.image.yaml` 和 `.env.example`，按上文配置。等对应镜像正式发布且可访问后，在 `.env` 增加以下两行。示例使用 Linux 的文件列表分隔符，Windows 请换成分号。
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.image.yaml
+QQ_MCP_IMAGE=ghcr.io/xichenx/qq-mcp:0.3.0
+```
+
+```sh
+docker compose config --quiet
+docker compose pull qq-mcp
+docker compose up -d --no-build
+```
+
+Docker 根据主机选择 Linux amd64 或 arm64。镜像内置 Node、Chromium 和中文字体。容器使用远程模式，不提供 Android 手帐的设备环境。升级或回滚时修改镜像版本并重新执行上面的命令，保持项目名称、目录和命名卷不变，避免执行 `down -v`。拉取前请核对[已发布版本](https://github.com/xichenx/qq-mcp/releases)。
+
+**从源码构建**。没有预构建镜像时使用完整仓库，省略上述两个环境变量。
 
 ```sh
 docker compose up -d --build
+```
+
+**检查服务**。两种部署方式都适用。
+
+```sh
 docker compose ps
 curl -f http://127.0.0.1:8789/healthz
 curl -i http://127.0.0.1:8789/mcp

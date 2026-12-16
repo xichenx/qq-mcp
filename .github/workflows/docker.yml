@@ -1,0 +1,82 @@
+name: Docker
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
+    secrets:
+      dockerhub_token:
+        required: false
+
+# Inherit read-only permissions from CI, packages:write only from Release.
+env:
+  IMAGE: ghcr.io/xichenx/qq-mcp
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build native image
+        run: |
+          bash scripts/test-docker-release.sh
+          export QZONE_ACCOUNT=12345 QQ_MCP_SUBJECT=test QQ_MCP_CLIENT_ID=test
+          docker compose --env-file .env.example config --quiet
+          QQ_MCP_IMAGE="$IMAGE:test" docker compose --env-file .env.example -f compose.yaml -f compose.image.yaml config --format json |
+            jq -e '.services["qq-mcp"] | .image != null and .build == null'
+          version=$(node -p 'require("./package.json").version')
+          [[ -z "$TAG" || "$TAG" == "v$version" ]] || exit 1
+          docker buildx build --load --platform "linux/$ARCH" --provenance=false \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" -t qq-mcp:smoke .
+          test "$(docker image inspect qq-mcp:smoke --format '{{.Architecture}}')" = "$ARCH"
+          bash scripts/smoke-docker.sh qq-mcp:smoke
+      - name: Push tested platform image to GHCR
+        if: inputs.tag != '' && github.repository == 'xichenx/qq-mcp' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
+          docker tag qq-mcp:smoke "$ref"
+          docker push "$ref"
+
+  publish:
+    needs: build
+    if: inputs.tag != '' && github.repository == 'xichenx/qq-mcp' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish version and verify both platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bash scripts/publish-docker.sh "$IMAGE"
+      - name: Mirror to Docker Hub when configured
+        if: vars.DOCKERHUB_USERNAME != ''
+        env:
+          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.dockerhub_token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "${HUB_TOKEN:?Missing DOCKERHUB_TOKEN}" | docker login -u "$HUB_USER" --password-stdin
+          bash scripts/publish-docker.sh "docker.io/$HUB_USER/qq-mcp"

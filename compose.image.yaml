@@ -1,0 +1,5 @@
+# Overlay for deployments without a local build (Docker Compose 2.24.4+).
+services:
+  qq-mcp:
+    build: !reset null
+    image: ${QQ_MCP_IMAGE:?Set QQ_MCP_IMAGE to a published version or digest}
